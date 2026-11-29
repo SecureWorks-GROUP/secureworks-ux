@@ -264,6 +264,7 @@ function Overview({ jobId, job, data, vertical, user, crew, myRows, onJob, viewO
         <${KV} k="Booked" v=${booked || 'Not booked yet'} />
         <${KV} k="Crew" v=${crewWords || 'Nobody yet'} onClick=${() => openCrew(jobId)} />
         ${siteNotes ? (siteNotes.length > 34 ? html`<div class="jr-stack"><span class="k">Site notes</span><span class="v">${siteNotes}</span></div>` : html`<${KV} k="Site notes" v=${siteNotes} />`) : null}
+        ${(data.purchaseOrders || []).length ? html`<${KV} k="Materials" v=${`${data.purchaseOrders.length} ${data.purchaseOrders.length === 1 ? 'order' : 'orders'} · ${data.purchaseOrders.map((p) => { const when = p.confirmed_delivery_date || p.delivery_date; const mode = p.fulfilment === 'pickup' ? 'Pickup' : 'Delivery'; return `${p.supplier_name || p.contact_name || 'Supplier'}${when ? ' (' + mode + ' ' + fmtDate(when) + ')' : p.fulfilment === 'pickup' ? ' (Pickup)' : ''}`; }).slice(0, 2).join(', ')}`} onClick=${() => go(`/job/${jobId}?tab=files`, { replace: true })} />` : null}
         ${reportJob
           ? html`<${KV} k=${reportLabel} v=${reportWords} onClick=${viewOnly ? null : () => go(`/job/${jobId}/report`)} />`
           : html`<${KV} k="Sign-off" v=${signoffWords} onClick=${canSignOff ? () => go(`/job/${jobId}/finish`) : null} />`}
@@ -569,7 +570,7 @@ function FilesTab({ jobId, data, docs, user, viewOnly }) {
       ${pos.map((po) => { const approved = ['authorised', 'billed', 'sent', 'confirmed', 'delivered', 'submitted'].includes(String(po.status).toLowerCase()); const mine = receipts.filter((r) => r.po_id === po.id); const when = po.confirmed_delivery_date || po.delivery_date;
         return html`<div class="card jr-po" key=${po.id}>
           <div class="jr-pohead"><span><b class="t-strong">${po.supplier_name || po.contact_name || 'Supplier'}</b><span class="t-small t-num" style="display:block">${po.po_number || ''}</span></span>
-            ${!approved ? html`<${Badge} kind="warn">Not approved yet<//>` : when ? html`<${Badge} kind="ok">Delivery ${fmtDate(when)}<//>` : html`<${Badge}>Pick up<//>`}</div>
+            ${!approved ? html`<${Badge} kind="warn">Not approved yet<//>` : po.fulfilment === 'pickup' ? html`<${Badge} kind="ok">${when ? 'Pickup ' + fmtDate(when) : 'Pick up'}<//>` : when ? html`<${Badge} kind="ok">Delivery ${fmtDate(when)}<//>` : html`<${Badge}>Pick up<//>`}</div>
           ${(po.line_items || []).length ? html`<ul>${po.line_items.map((li) => html`<li>${li.quantity || li.Quantity ? (li.quantity || li.Quantity) + ' x ' : ''}${noPrices(li.description || li.Description || '', user.seesMoney)}</li>`)}</ul>` : null}
           ${!approved ? html`<p class="t-small">Do not buy against this order until the office approves it.</p>` : null}
           ${mine.length ? html`<${PhotoGrid} four photos=${mine.map((m) => ({ ...m, url: m.storage_url, thumb: m.thumbnail_url || m.storage_url }))} />` : null}

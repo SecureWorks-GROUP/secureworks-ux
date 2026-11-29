@@ -2,8 +2,8 @@
    nothing leaks into the rest of ops.html. Tokens, type and measures are the
    approved Dispatch design's (round 9); only the parts slices 1 and 2 draw are here. */
 .dpc {
-  --ink: #1A272E; --steel: #293C46; --steel-2: #34495A; --signal: #F15A29; --signal-deep: #C4481F;
-  --paper: #F8F6F3; --galv: #E8EDF0; --galv-2: #F1F4F6; --line: #D4DEE4; --mute: #5E7684; --sage: #4A7259;
+  --ink: #16242C; --steel: #1E303A; --steel-2: #314857; --signal: #F15A29; --signal-deep: #D34618;
+  --paper: #F2F5F8; --galv: #E5EBF0; --galv-2: #F4F7FA; --line: #DCE4EB; --mute: #5A7180; --sage: #1F7A4D;
   --display: 'Barlow Condensed', 'Helvetica Neue', Arial, sans-serif;
   --body: 'Barlow', 'Helvetica Neue', Arial, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
@@ -12,12 +12,12 @@
 .dpc * { box-sizing: border-box; }
 .dpc h1, .dpc h2, .dpc h3, .dpc p { margin: 0; }
 .dpc button, .dpc input, .dpc textarea { font: inherit; color: inherit; }
-.dpc button { cursor: pointer; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 7px 12px; transition: background .15s, border-color .15s, transform .15s; }
-.dpc button:hover:not(:disabled) { border-color: var(--steel-2); }
+.dpc button { cursor: pointer; border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 7px 13px; transition: background .15s, border-color .15s, transform .12s, box-shadow .15s; }
+.dpc button:hover:not(:disabled) { border-color: #B4C5D1; background: #FAFBFD; }
 .dpc button:disabled { cursor: default; opacity: .45; }
 .dpc :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
-.dpc .dpc-primary { background: var(--signal); border-color: var(--signal); color: #fff; font-weight: 600; }
-.dpc .dpc-primary:hover:not(:disabled) { background: var(--signal-deep); border-color: var(--signal-deep); }
+.dpc .dpc-primary { background: linear-gradient(180deg, #F15A29 0%, #D9481A 100%); border-color: transparent; color: #fff; font-weight: 600; box-shadow: 0 3px 10px -2px rgba(224, 79, 31, 0.38); }
+.dpc .dpc-primary:hover:not(:disabled) { background: linear-gradient(180deg, #F56434 0%, #DF4D1F 100%); box-shadow: 0 4px 12px -2px rgba(224, 79, 31, 0.45); }
 .dpc-muted { color: var(--mute); }
 .dpc-row { display: flex; align-items: center; gap: 10px; }
 .dpc-grow { flex: 1; min-width: 0; }
@@ -31,28 +31,28 @@
 .dpc-layout.dpc-left-closed { grid-template-columns: 64px minmax(0, 1fr) 304px; }
 .dpc-layout.dpc-right-closed { grid-template-columns: 264px minmax(0, 1fr); }
 .dpc-layout.dpc-left-closed.dpc-right-closed { grid-template-columns: 64px minmax(0, 1fr); }
-.dpc-panel { min-width: 0; border-radius: 12px; overflow: hidden; }
+.dpc-panel { min-width: 0; border-radius: 16px; overflow: hidden; }
 
 /* ---------- left: accepted work (dark steel) ---------- */
 /* Sticky under the Ops header (48) and clear of the bar pinned to the foot. */
-.dpc-queue { background: var(--steel); color: #E7EEF2; position: sticky; top: 60px; max-height: calc(100vh - 72px - var(--jarvis-bar-height, 48px)); display: flex; flex-direction: column; }
+.dpc-queue { background: linear-gradient(180deg, #192932 0%, #233742 100%); color: #E7EEF2; position: sticky; top: 60px; max-height: calc(100vh - 72px - var(--jarvis-bar-height, 48px)); display: flex; flex-direction: column; box-shadow: 0 12px 32px -12px rgba(20, 32, 39, 0.36); }
 .dpc-queue .dpc-pad { padding: 16px 16px 10px; }
 .dpc-queue h3 { font: 600 20px/1 var(--display); text-transform: uppercase; letter-spacing: .03em; color: #fff; }
 .dpc-mode { display: flex; gap: 4px; margin-top: 10px; }
-.dpc .dpc-mode button { flex: 1; border: 1px solid rgba(255,255,255,.16); background: transparent; color: #C9D6DD; font: 600 13px var(--display); text-transform: uppercase; letter-spacing: .05em; padding: 7px 4px; border-radius: 8px; }
+.dpc .dpc-mode button { flex: 1; border: 1px solid rgba(255,255,255,.16); background: transparent; color: #C9D6DD; font: 600 13px var(--display); text-transform: uppercase; letter-spacing: .05em; padding: 7px 4px; border-radius: 9px; }
 .dpc .dpc-mode button b { font: 600 11px var(--mono); margin-left: 4px; color: #8FA4B2; }
-.dpc .dpc-mode button[aria-pressed="true"] { background: var(--signal); border-color: var(--signal); color: #fff; }
+.dpc .dpc-mode button[aria-pressed="true"] { background: var(--signal); border-color: var(--signal); color: #fff; box-shadow: 0 2px 8px rgba(241, 90, 41, 0.35); }
 .dpc .dpc-mode button[aria-pressed="true"] b { color: #FFE3D6; }
-.dpc-chips { display: flex; gap: 4px; margin: 10px 0; background: rgba(255,255,255,.07); padding: 3px; border-radius: 8px; }
-.dpc .dpc-chips button { flex: 1; border: 0; background: transparent; color: #C9D6DD; font-size: 12px; padding: 6px 2px; border-radius: 6px; }
+.dpc-chips { display: flex; gap: 4px; margin: 10px 0; background: rgba(255,255,255,.07); padding: 3px; border-radius: 10px; }
+.dpc .dpc-chips button { flex: 1; border: 0; background: transparent; color: #C9D6DD; font-size: 12px; padding: 6px 2px; border-radius: 7px; }
 .dpc .dpc-chips button[aria-pressed="true"] { background: #fff; color: var(--ink); font-weight: 600; }
-.dpc-search { width: 100%; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); color: #fff; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+.dpc-search { width: 100%; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.08); color: #fff; border-radius: 10px; padding: 8px 11px; font-size: 13px; }
 .dpc-search::placeholder { color: #8FA4B2; }
-.dpc-job-list { padding: 4px 10px 6px; overflow: auto; flex: 1; min-height: 0; }
-.dpc .dpc-job { display: block; width: 100%; text-align: left; background: #F8F6F3; color: var(--ink); border: 0; border-radius: 8px; padding: 11px 12px 11px 16px; margin-bottom: 8px; position: relative; font-size: 12px; }
-.dpc .dpc-job::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 4px; border-radius: 0 3px 3px 0; background: var(--line); }
-.dpc .dpc-job:hover { transform: translateX(2px); }
-.dpc .dpc-job[aria-pressed="true"] { background: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+.dpc-job-list { padding: 4px 10px 8px; overflow: auto; flex: 1; min-height: 0; }
+.dpc .dpc-job { display: block; width: 100%; text-align: left; background: rgba(255, 255, 255, 0.94); color: var(--ink); border: 0; border-radius: 11px; padding: 12px 13px 12px 16px; margin-bottom: 8px; position: relative; font-size: 12px; }
+.dpc .dpc-job::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 4px; border-radius: 0 4px 4px 0; background: var(--line); }
+.dpc .dpc-job:hover { transform: translateX(2px); background: #fff; }
+.dpc .dpc-job[aria-pressed="true"] { background: #fff; box-shadow: 0 8px 22px rgba(0,0,0,.32); }
 .dpc .dpc-job[aria-pressed="true"]::before { background: var(--signal); }
 .dpc-job > span { display: block; }
 .dpc-job strong { display: block; font: 600 17px/1.15 var(--display); letter-spacing: .01em; margin: 5px 0 2px; overflow-wrap: anywhere; }
@@ -85,7 +85,7 @@
 
 /* ---------- middle: the job ---------- */
 .dpc-workspace { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.dpc-jobhead, .dpc-sec { background: #fff; border-radius: 12px; box-shadow: 0 1px 0 rgba(26,39,46,.04), 0 10px 30px -18px rgba(26,39,46,.35); }
+.dpc-jobhead, .dpc-sec { background: #fff; border-radius: 16px; box-shadow: 0 4px 20px -6px rgba(20,32,39,.1), 0 0 0 1px rgba(30,48,58,.06); }
 .dpc-jobhead { padding: 20px 22px 18px; }
 .dpc-jobhead h2 { font: 700 30px/1 var(--display); letter-spacing: .01em; color: var(--steel); text-transform: uppercase; overflow-wrap: anywhere; }
 .dpc-jobhead > p { margin-top: 6px; color: var(--mute); font-size: 14px; }
@@ -303,12 +303,12 @@
 .dpc-addsup-state { font-size: 13px; color: var(--mute); }
 .dpc-mat-fail, .dpc-mat-fail .dpc-empty { color: var(--signal-deep); }
 .dpc-mat-notice { font-size: 13px; color: var(--mute); margin: 0 0 10px; }
-.dpc-supcard { position: relative; background: #fff; border: 1px solid var(--line); border-radius: 10px; margin-top: 12px; overflow: hidden; }
+.dpc-supcard { position: relative; background: #fff; border: 1px solid #DCE4EB; border-top: 3px solid var(--signal); border-radius: 14px; margin-top: 14px; overflow: hidden; box-shadow: 0 4px 14px -6px rgba(20, 32, 39, 0.08); }
 .dpc-sec-body > .dpc-supcard:first-child, .dpc-mat-notice + .dpc-supcard { margin-top: 0; }
-/* Head 50 high with the dashed galv rule under it; a long name or email lets it grow. */
-.dpc-suphead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; min-height: 52px; background: var(--galv-2); border-bottom: 2px dashed var(--galv); }
-.dpc-suphead strong { font: 600 17px var(--display); text-transform: uppercase; letter-spacing: .02em; color: var(--steel); overflow-wrap: anywhere; }
-.dpc-supdot { width: 8px; height: 8px; border-radius: 50%; background: var(--signal); flex: 0 0 8px; }
+/* Clean elevated supplier header */
+.dpc-suphead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; min-height: 54px; background: #F7F9FB; border-bottom: 1px solid #E6ECF1; }
+.dpc-suphead strong { font: 700 17.5px var(--display); text-transform: uppercase; letter-spacing: .025em; color: var(--steel); overflow-wrap: anywhere; }
+.dpc-supdot { width: 9px; height: 9px; border-radius: 50%; background: var(--signal); flex: 0 0 9px; box-shadow: 0 0 0 3px rgba(241, 90, 41, 0.16); }
 .dpc-supmail { font-size: 13px; color: var(--mute); overflow-wrap: anywhere; }
 .dpc-lines { padding: 6px 6px 2px; }
 .dpc-line { display: grid; grid-template-columns: minmax(0, 2.4fr) 64px 76px minmax(0, 1.25fr) 104px 28px; gap: 6px; align-items: center; padding: 1px 6px; border-radius: 6px; }
@@ -782,7 +782,9 @@ p.dpc-deliv-sub { font-size: 13px; color: var(--mute); }
 .dpc-v2-rotext { font-size: 13px; padding: 7px 8px; min-width: 0; overflow-wrap: anywhere; }
 .dpc-v2-rotext small { display: block; font-size: 11.5px; color: var(--mute); }
 .dpc-v2-standing .dpc-v2-rotext { color: var(--steel-2); font-style: italic; }
-.dpc-v2-extra { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); gap: 6px; padding: 0 40px 6px 28px; }
+.dpc-v2-extra { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); gap: 8px; padding: 2px 40px 10px 28px; }
+.dpc-v2-extra input { background: #F4F7FA; border: 1px solid #E2E9EF; border-radius: 8px; font-size: 12.5px; color: var(--steel); font-weight: 500; padding: 6px 10px; }
+.dpc-v2-extra input:focus { background: #fff; border-color: var(--signal); box-shadow: 0 0 0 3px rgba(241, 90, 41, 0.14); }
 .dpc .dpc-v2-morebtn { margin: -2px 0 4px 26px; }
 /* Photos under the lines of a box. */
 .dpc-v2-photos { display: flex; flex-direction: column; gap: 4px; padding: 4px 12px 2px; }
@@ -792,8 +794,8 @@ p.dpc-deliv-sub { font-size: 13px; color: var(--mute); }
 .dpc-v2-photo select.dpc-v2-move { max-width: 180px; font-size: 12px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 .dpc-v2-photo .dpc-line-msg { flex: 1 1 100%; padding: 0; }
 /* The boxes. */
-.dpc-v2-draft { border-color: #C9D6DD; }
-.dpc-v2-draft .dpc-suphead { background: #FBF8F5; }
+.dpc-v2-draft { border-color: #D2DCE4; border-top-color: var(--steel-2); }
+.dpc-v2-draft .dpc-suphead { background: #F5F7FA; }
 .dpc-v2-isblocked { border-color: #E9C98A; }
 .dpc-v2-rmask { margin: 10px 12px 0; }
 .dpc-v2-blocked { margin: 10px 12px 0; padding: 9px 12px; border-radius: 8px; background: #FDF3E1; color: #7A4D00; font-size: 13px; }

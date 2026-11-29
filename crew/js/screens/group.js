@@ -195,14 +195,15 @@ export function Group({ jobId }) {
 
   return page(html`
     <${Section} label=${submitted ? 'Where it is up to' : 'Next'}>
-      <div class="block card pad pay-next">
+      <div class=${cx('block card pad pay-next', submitted && 'done')}>
         <b>${next[0]}</b>
         <p class="t-small">${serverSays || next[1]}</p>
       </div>
-      ${frozen && num(g.my_share) != null ? html`<div class="block card pay-gap">
-        <${KV} k="Your share" v=${html`<span class="t-figure">${cash(g.my_share)}</span>`} />
-        ${paidDiffers ? html`<${KV} k="Your share less super" v=${cash(g.my_cash_pay)} />` : null}
-        ${num(g.my_super) ? html`<${KV} k="Into your super" v=${cash(g.my_super)} />` : null}
+      ${frozen && num(g.my_share) != null ? html`<div class="block pay-share-hero pay-gap">
+        ${paidDiffers ? html`<div class="kvrow pay-hero-main"><span class="k">Your share less super</span><span class="v">${cash(g.my_cash_pay)}</span></div>`
+          : html`<div class="kvrow pay-hero-main"><span class="k">Your share</span><span class="v">${cash(g.my_share)}</span></div>`}
+        ${num(g.my_super) ? html`<div class="kvrow pay-hero-super"><span class="k">Into your super</span><span class="v">${cash(g.my_super)}</span></div>` : null}
+        ${paidDiffers ? html`<div class="kvrow"><span class="k">Your share</span><span class="v">${cash(g.my_share)}</span></div>` : null}
       </div>` : null}
     <//>
 

@@ -1,6 +1,6 @@
 // Pay: this pay week in two steps (timesheet, then the invoice made from it),
 // the latest invoices, and the records behind them.
-import { html, useMemo } from '../lib/h.js';
+import { html, useMemo, useState } from '../lib/h.js';
 import { api } from '../lib/api.js';
 import { useQuery, useStore, local } from '../lib/store.js';
 import { go } from '../lib/router.js';
@@ -91,13 +91,69 @@ export function Pay() {
   const sheetStatus = thisInv ? 'sent' : !sheet || !sheet.count ? 'draft' : sheet.todo ? 'needs_times' : 'complete';
   const openGroups = () => (groupList.length === 1 ? go('/pay/group/' + groupList[0].job_id) : openOverlay((close) => html`<${GroupsSheet} groups=${groupList} onClose=${close} />`));
   const hoursList = useMemo(() => [hours.data, lastHours.data].filter(Boolean), [hours.data, lastHours.data]);
-  const toDo = useMemo(() => groupPromptsFor(groups.data, bookings, { today, bookingsPending, hoursList }).length, [groups.data, bookings, today, bookingsPending, hoursList]);
+  const promptItems = useMemo(() => groupPromptsFor(groups.data, bookings, { today, bookingsPending, hoursList }), [groups.data, bookings, today, bookingsPending, hoursList]);
+  const toDo = promptItems.length;
+  const [hubTab, setHubTab] = useState('all');
+  const groupsOn = Boolean(groups.data && groups.data.enabled === true && groupList.length > 0);
+  const claimableGroup = groupList.find((g) => !g.submitted && g.awaiting === 'frozen' && num(g.my_share) > 0) || null;
+  const primaryGroup = (promptItems[0] && promptItems[0].group) || claimableGroup || groupList[0] || null;
+  const openGroupCount = groupList.filter((g) => !g.submitted).length;
+  const showWeekly = !groupsOn || hubTab === 'all' || hubTab === 'weekly';
+  const showGroups = groupsOn && (hubTab === 'all' || hubTab === 'groups');
 
   return html`<${Page} root title="Pay" right=${basis ? html`<span class="t-num">${basis}</span>` : null}>
-    <${GroupPrompts} groupsData=${groups.data} bookings=${bookings} bookingsPending=${bookingsPending} hoursList=${hoursList} />
+    ${groupsOn ? html`
+      <div class="pay-hub-seg" role="group" aria-label="Pay view">
+        <button type="button" aria-pressed=${String(hubTab === 'all')} onClick=${() => setHubTab('all')}>All</button>
+        <button type="button" aria-pressed=${String(hubTab === 'weekly')} onClick=${() => setHubTab('weekly')}>Weekly</button>
+        <button type="button" aria-pressed=${String(hubTab === 'groups')} onClick=${() => setHubTab('groups')}>
+          <span>Group jobs</span>${openGroupCount ? html`<span class="pay-pill-n">${openGroupCount}</span>` : null}
+        </button>
+      </div>
+      ${hubTab === 'all' ? html`<div class="pay-hub-tiles">
+        <button type="button" class="pay-tile" onClick=${() => go(thisInv ? '/pay/invoice/' + thisInv.id : '/pay/week/' + monday)}>
+          <span class="pay-tile-k">Weekly pay</span>
+          <span class="pay-tile-v">${thisInv ? (invoicePays(thisInv) != null ? cash(invoicePays(thisInv)) : 'Sent') : sheet && sheet.hours ? hrs(sheet.hours) : '0.0 h'}</span>
+          <span class="pay-tile-sub">${thisInv ? 'This week sent' : 'Timesheet & invoice'}</span>
+        </button>
+        <button type="button" class=${'pay-tile ' + (claimableGroup ? 'ready' : 'group')} onClick=${() => (primaryGroup ? go('/pay/group/' + primaryGroup.job_id) : setHubTab('groups'))}>
+          <span class="pay-tile-k">Group jobs</span>
+          <span class="pay-tile-v">${claimableGroup ? cash(claimableGroup.my_cash_pay != null ? claimableGroup.my_cash_pay : claimableGroup.my_share) : openGroupCount ? `${openGroupCount} active` : 'All done'}</span>
+          <span class="pay-tile-sub">${claimableGroup ? 'Ready to invoice' : toDo ? `${toDo} waiting on you` : 'Paid when finished'}</span>
+        </button>
+      </div>` : null}
+    ` : null}
 
-    <div class="block card pad pay-weekcard">
-      <h2 class="t-cap">Pay week ${fmtWeek(monday)}</h2>
+    ${groupsOn && hubTab === 'all' ? html`<${GroupPrompts} groupsData=${groups.data} bookings=${bookings} bookingsPending=${bookingsPending} hoursList=${hoursList} />` : null}
+
+    ${groupsOn && hubTab === 'groups' ? html`
+      <${Section} label="All group jobs" right=${html`<span class="t-small t-strong">${groupList.length}</span>`}>
+        <div class="block card pay-gcard">
+          ${groupList.map((g) => {
+            const readyClaim = !g.submitted && g.awaiting === 'frozen' && num(g.my_share) > 0;
+            const shareVal = num(g.my_cash_pay) != null ? g.my_cash_pay : num(g.my_share);
+            return html`<button type="button" class=${'item' + (readyClaim ? ' pay-gready' : '')} key=${g.group_id || g.job_id} onClick=${() => go('/pay/group/' + g.job_id)}>
+              <span class="main">
+                <b>${groupJobName(g)}</b>
+                <${JobLine} job=${g}>${groupWords(g)}<//>
+              </span>
+              <span class="side">
+                ${shareVal > 0 ? html`<span class="pay-gamt">${cash(shareVal)}</span>` : null}
+                <${Badge} kind=${g.submitted ? 'ok' : readyClaim ? 'ok' : g.awaiting === 'ready' ? 'warn' : ''}>${g.submitted ? 'Invoiced' : readyClaim ? 'Ready' : g.awaiting === 'ready' ? 'Lock shares' : 'Open'}<//>
+              </span>
+            </button>`;
+          })}
+        </div>
+        <p class="block t-small pay-note">Log your group job days on your weekly timesheet as normal. Each group job splits and pays on its own once finished.</p>
+      <//>
+    ` : null}
+
+    ${showWeekly ? html`<div class="block card pad pay-weekcard">
+      <div class="pay-weekhead">
+        <h2 class="t-cap">Pay week ${fmtWeek(monday)}</h2>
+        <${StatusBadge} status=${thisInv ? 'sent' : sheetStatus} />
+      </div>
+      ${groupsOn ? html`<p class="pay-weeksub">Log all your days on the timesheet. Hourly work goes on your weekly invoice; group jobs pay separately when finished.</p>` : null}
       <div class="pay-steps">
         <button type="button" class="pay-step" onClick=${() => go('/pay/week/' + monday)}>
           <span class=${'pay-stepno ' + (thisInv || ready ? 'done' : 'now')}>1</span>
@@ -112,18 +168,18 @@ export function Pay() {
       </div>
       ${thisInv ? html`<${Button} kind="line" block onClick=${() => go('/pay/invoice/' + thisInv.id)}>View invoice<//>`
         : html`<${Button} block class="pay-go" onClick=${() => go(ready && !thisBack ? '/pay/week/' + monday + '/invoice?from=pay' : '/pay/week/' + monday)}>${thisBack ? 'Fix and send again' : ready ? 'Review invoice' : 'Open timesheet'}<//>`}
-    </div>
+    </div>` : null}
 
-    ${lastOwing || lastBack ? html`<button type="button" class=${'block note-banner pay-notice ' + (lastBack ? 'bad' : '')} onClick=${() => go('/pay/week/' + lastMonday)}>
+    ${showWeekly && (lastOwing || lastBack) ? html`<button type="button" class=${'block note-banner pay-notice ' + (lastBack ? 'bad' : '')} onClick=${() => go('/pay/week/' + lastMonday)}>
       <span><span class="t-strong">${lastBack ? 'Last week was sent back' : 'Last week is not invoiced'}</span><span class="pay-noticesub">Pay week ${fmtWeek(lastMonday)}. Open it to ${lastBack ? 'fix it' : 'send it'}.</span></span></button>` : null}
 
-    <${HeldOnPay} userId=${user && user.id} />
+    ${showWeekly ? html`<${HeldOnPay} userId=${user && user.id} />` : null}
 
-    <${Section} label="Invoices" right=${html`<button type="button" class="link tap" onClick=${() => go('/pay/invoices')}>All invoices</button>`}>
+    ${showWeekly ? html`<${Section} label="Invoices" right=${html`<button type="button" class="link tap" onClick=${() => go('/pay/invoices')}>All invoices</button>`}>
       ${invoices.loading ? html`<${SkelRows} n=${2} />` : invoices.error && !list.length ? html`<${LoadError} error=${invoices.error} onRetry=${invoices.refetch} what="your invoices" />`
         : !sentRows.length ? html`<div class="block card pad"><p class="t-small">No invoices yet. When you send a pay week it shows here with what you are paid.</p></div>`
         : html`<div class="block card">${sentRows.map((inv) => html`<${InvoiceRow} key=${inv.id} inv=${inv} />`)}</div>`}
-    <//>
+    <//>` : null}
 
     <${Section} label="Records">
       <div class="block card">
@@ -271,14 +327,21 @@ export function GroupPrompts({ groupsData, bookings, bookingsPending = false, ho
   );
   if (!items.length) return null;
   return html`<${Section} label="Group work orders" right=${html`<span class="t-small t-strong nums">${items.length}</span>`}>
-    <div class="block card" data-group-prompts>
-      ${items.map(({ group: g, awaiting, title, jobName }) => html`<button type="button" class="item" key=${g.group_id || g.job_id} onClick=${() => go('/pay/group/' + g.job_id)}>
-        <span class="main">
-          <b>${title}</b>
-          <${JobLine} job=${g}>${awaiting === 'ready' || awaiting === 'frozen' ? jobName : 'Group work order'}<//>
-        </span>
-        <span class="side"><${Badge} kind="warn">To do<//></span>
-      </button>`)}
+    <div class="block card pay-gcard" data-group-prompts>
+      ${items.map(({ group: g, awaiting, title, jobName }) => {
+        const isFrozen = awaiting === 'frozen';
+        const shareVal = isFrozen ? (num(g.my_cash_pay) != null ? g.my_cash_pay : num(g.my_share)) : null;
+        return html`<button type="button" class=${'item' + (isFrozen ? ' pay-gready' : '')} key=${g.group_id || g.job_id} onClick=${() => go('/pay/group/' + g.job_id)}>
+          <span class="main">
+            <b>${title}</b>
+            <${JobLine} job=${g}>${awaiting === 'ready' || awaiting === 'frozen' ? jobName : 'Group work order'}<//>
+          </span>
+          <span class="side">
+            ${shareVal > 0 ? html`<span class="pay-gamt">${cash(shareVal)}</span>` : null}
+            <${Badge} kind=${isFrozen ? 'ok' : 'warn'}>${isFrozen ? 'Ready' : 'To do'}<//>
+          </span>
+        </button>`;
+      })}
     </div>
   <//>`;
 }

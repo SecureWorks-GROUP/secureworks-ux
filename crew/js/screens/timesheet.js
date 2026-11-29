@@ -369,11 +369,11 @@ export function Timesheet({ monday: mondayParam }) {
       <${OldLinesNote} w=${w} />
       <div class="pay-thead" aria-hidden="true"><span>Day</span><span>Job and time</span><span>Hours</span></div>
       <div class="pay-rows">
-        ${rows.map((r) => html`<button type="button" class=${cx('pay-row', r.tone)} key=${r.key} onClick=${() => (r.open === 'group' ? openGroupDay(r) : w.edit(r.line))}>
+        ${rows.map((r) => html`<button type="button" class=${cx('pay-row', r.tone, r.open === 'group' && 'pay-row-group')} key=${r.key} onClick=${() => (r.open === 'group' ? openGroupDay(r) : w.edit(r.line))}>
           <${DayCell} date=${r.date} />
           <span class="main"><b class="clip">${r.title}</b>
             <span class="pay-time clip">${r.timeText}</span>
-            <${JobLine} job=${{ job_number: r.jobNumber }}>${r.type}<//></span>
+            <${JobLine} job=${{ job_number: r.jobNumber }}>${r.type ? html`<span class=${cx('pay-kind-pill', r.open === 'group' && 'group')}>${r.type}</span>` : null}<//></span>
           <span class="pay-hrs">${r.hours != null ? hrs(r.hours) : ''}</span>
         </button>`)}
         ${empty ? html`<p class="pay-empty">Nothing on this pay week yet. Jobs you were booked on show here by themselves. Worked somewhere that is missing? Add it.</p>` : null}

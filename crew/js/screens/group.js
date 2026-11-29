@@ -356,7 +356,7 @@ export function DaySheet({ idBody, taken, initialDate = null, jobTitle: sheetJob
   return html`<${Sheet} title=${sheetJobTitle ? `${sheetJobTitle} · Group hours` : 'Add a day you worked'} sub="Paid through the group work order when finished. Hours are worked out from your start, finish and break." onClose=${onClose}
     foot=${(shut) => html`<div class="stack tight">
       <${Button} block busy=${busy} disabled=${!ok} onClick=${() => save(shut)}>${ok ? `Save ${fmtDay(date)} · ${hrs(hours)}` : 'Save the day'}<//>
-      ${onOpenGroup ? html`<${Button} kind="line" block onClick=${() => { shut(); onOpenGroup(); }}>Open group work order split<//>` : null}
+      ${onOpenGroup ? html`<${Button} kind="line" block onClick=${() => { onClose(); onOpenGroup(); }}>Open group work order split<//>` : null}
     </div>`}>
     <div class="stack">
       <${Field} label=${weekLabel}>

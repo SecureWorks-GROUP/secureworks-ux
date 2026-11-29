@@ -175,12 +175,14 @@ function ClockOffSheet({ clock, onClose, onDone }) {
       queueWrite({ action: 'clock_event', body, jobId: clock.jobId, label: 'Clock off' });
       queued = true;
     }
+    let groupSynced = false;
     if (timesBody) {
       if (queued) queueWrite({ action: 'log_my_job_hours', body: timesBody, jobId: clock.jobId, label: 'Hours for ' + clock.title });
       else {
         try {
           const r = await api('log_my_job_hours', null, timesBody);
           if (r && r.ok === false) throw new ApiError(r.error || r.message || 'Times not saved', { status: 409, body: r });
+          groupSynced = Boolean(r && r.group_hours_synced === true);
         } catch (err) {
           if (err instanceof ApiError && err.refused) {
             toast('Clocked off, but your times were not saved: ' + friendly(err) + (defaults.enabled ? ' Check the times and save again.' : ' Add them on your timesheet.'), { kind: 'bad', ms: 7000 });
@@ -194,12 +196,12 @@ function ClockOffSheet({ clock, onClose, onDone }) {
       }
     }
     setClock(null);
-    invalidate('myjobs'); invalidate('job:' + clock.jobId); invalidate('hours');
+    invalidate('myjobs'); invalidate('job:' + clock.jobId); invalidate('hours'); invalidate('groups'); invalidate('group:' + clock.jobId);
     buzz([10, 40, 10]);
     setBusy(false);
     shut();
-    if (onDone) { onDone({ hours: withTimes ? hours : null, queued }); return; }
-    toast(withTimes ? `Clocked off. ${fmtHrs(hours)} saved to your timesheet.` : 'Clocked off. Add your times on your timesheet.', { kind: 'ok', action: finished && canFinish ? null : { label: 'Timesheet', run: () => go('/pay/week/' + mondayOf(workDate)) } });
+    if (onDone) { onDone({ hours: withTimes ? hours : null, queued, groupSynced }); return; }
+    toast(withTimes ? (groupSynced ? `Clocked off. ${fmtHrs(hours)} saved to your timesheet and group job.` : `Clocked off. ${fmtHrs(hours)} saved to your timesheet.`) : 'Clocked off. Add your times on your timesheet.', { kind: 'ok', action: finished && canFinish ? null : { label: 'Timesheet', run: () => go('/pay/week/' + mondayOf(workDate)) } });
     if (finished && canFinish) setTimeout(() => go(`/job/${clock.jobId}/${report ? 'report' : 'finish'}`), 240);
   };
 

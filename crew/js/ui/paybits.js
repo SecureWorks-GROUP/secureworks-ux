@@ -95,13 +95,14 @@ export function sheetRows(lines, groups, { monday, rateEditable }) {
     const days = (g.days || []).filter((d) => d.work_date >= monday && d.work_date <= sunday);
     for (const d of days) {
       const h = d.hours != null ? Number(d.hours) : hoursBetween(d.start_time, d.finish_time, d.break_minutes || 0);
-      rows.push({ ...head, key: 'g:' + g.job_id + ':' + d.work_date, date: d.work_date, tone: '', timeText: whenWords(d) || 'Recorded on the group work order', hours: h > 0 ? h : null });
+      const timeStr = whenWords(d);
+      rows.push({ ...head, key: 'g:' + g.job_id + ':' + d.work_date, date: d.work_date, tone: '', timeText: timeStr ? `${timeStr} · Paid when job finishes` : 'Logged · Paid when job finishes', hours: h > 0 ? h : null });
     }
     for (const d of g.booked_dates || []) {
       const day = String(d).slice(0, 10);
       if (days.some((x) => x.work_date === day)) continue;
       if (day > today) { ahead += 1; continue; }
-      rows.push({ ...head, key: 'g:' + g.job_id + ':' + day, date: day, tone: 'mute', timeText: 'Add your hours on the group work order', hours: null });
+      rows.push({ ...head, key: 'g:' + g.job_id + ':' + day, date: day, tone: 'mute', timeText: 'Tap to add hours · Paid when job finishes', hours: null });
     }
   }
   rows.sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.title.localeCompare(b.title));

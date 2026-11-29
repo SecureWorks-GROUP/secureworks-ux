@@ -86,7 +86,7 @@ var GroupWorkOrderCore = (function () {
     return String(err.code || (err.body && err.body.code) || '');
   }
 
-  function allInBasis(basis) { return basis === 'all_in_12_6_v1' || basis === 'all_in_12_v2'; }
+  function allInBasis(basis) { return basis === 'all_in_12_6_v1' || basis === 'all_in_12_v2' || basis === 'inclusive_12_112_v1'; }
 
   // The only fields a trade card may use. Anything else on the payload,
   // including another person's share or agreed labour, is dropped.
@@ -146,7 +146,7 @@ var GroupWorkOrderCore = (function () {
       var view = closedShare(raw);
       h += '<p data-group-wo-signed>' + (view.client_signed ? 'Client sign-off recorded.' : view.awaiting === 'awaiting_signoff' ? 'Waiting for the client’s confirmation.' : 'No client sign-off recorded.') + '</p>';
       if (view.pot_total != null) h += '<p data-group-wo-total>' + (allInBasis(view.pay_basis) ? 'Crew total (pay and super) ' : 'Crew total ') + esc(money(view.pot_total)) + '</p>';
-      if (view.my_budget != null) h += '<p data-group-wo-share>Your share ' + esc(money(view.my_budget)) + '</p><p data-group-wo-split>Pay ' + esc(money(view.my_cash_pay)) + ' · ' + (view.pay_basis === 'all_in_12_v2' ? 'Super 12% ' : 'Super ') + esc(money(view.my_super)) + '</p>';
+      if (view.my_budget != null) h += '<p data-group-wo-share>Your share ' + esc(money(view.my_budget)) + '</p><p data-group-wo-split>Pay ' + esc(money(view.my_cash_pay)) + ' · ' + ((view.pay_basis === 'all_in_12_v2' || view.pay_basis === 'inclusive_12_112_v1') ? 'Super 12% ' : 'Super ') + esc(money(view.my_super)) + '</p>';
       else if (view.my_share != null) h += '<p data-group-wo-share>Your share ' + esc(money(view.my_share)) + '</p>';
       if (view.needs_hours) h += '<p data-group-wo-needs-hours>Save your hours to see your share.</p>';
       var waiting = {

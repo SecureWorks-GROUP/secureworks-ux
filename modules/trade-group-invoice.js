@@ -52,7 +52,7 @@
   function setRouteJobs(list) { routeJobs = Array.isArray(list) ? list.filter(function(r) { return r && r.job_id != null; }) : []; }
   function routeJob(jobId) { return routeJobs.find(function(r) { return String(r.job_id) === String(jobId); }) || null; }
   function settled() { return state === 'ready' || state === 'error'; }
-  function allInBasis(g) { return g.pay_basis === 'all_in_12_6_v1' || g.pay_basis === 'all_in_12_v2'; }
+  function allInBasis(g) { return g.pay_basis === 'all_in_12_6_v1' || g.pay_basis === 'all_in_12_v2' || g.pay_basis === 'inclusive_12_112_v1'; }
 
   // The crew approve each other's hours; the client (or the office) signs.
   function crewHours(g) { return Array.isArray(g.crew_hours) ? g.crew_hours.filter(function(c) { return c && c.name; }) : []; }
@@ -229,7 +229,7 @@
   var TONES = {ok:'background:#E8F6EE;color:#1E8A4C', wait:'background:#FDF1E5;color:#B9631A', no:'background:#EEF1F3;color:#5C7683', bad:'background:#FDECEA;color:#C0392B', info:'background:#EAF4FB;color:#2471A3'};
   function pill(text, tone, attr) { return '<span class="gw-pill" '+(attr||'')+' style="'+(TONES[tone]||TONES.no)+'">'+esc(text)+'</span>'; }
   function row(attr, label, amount, cls) { return '<div class="gw-row'+(cls ? ' '+cls : '')+'" '+attr+'><span>'+esc(label)+'</span><b>$'+money(amount)+'</b></div>'; }
-  function superLabel(g) { return g.pay_basis === 'all_in_12_v2' ? 'Super 12%, paid by us' : 'Super'; }
+  function superLabel(g) { return g.pay_basis === 'inclusive_12_112_v1' ? 'Super 12% (inside your share)' : g.pay_basis === 'all_in_12_v2' ? 'Super 12%, paid by us' : 'Super'; }
   // One short status word per card.
   function headPill(g) {
     var r = g.release || {}, s = g.submitted;
@@ -723,7 +723,7 @@
     });
   }
   function submittedNote(g, res) {
-    if (g.pay_basis !== 'all_in_12_v2') {
+    if (g.pay_basis !== 'all_in_12_v2' && g.pay_basis !== 'inclusive_12_112_v1') {
       return res && res.success === true && res.invoice_id && res.office_review === 'held' && !res.xero_bill_id
         ? 'Your group invoice is saved for office review.'
         : 'The office needs to check the submission outcome. Do not submit again.';

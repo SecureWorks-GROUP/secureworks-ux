@@ -78,7 +78,7 @@
     var groupId = res.group_id;
     if (submitted[groupId]) { showMsg(el, submitted[groupId]); return; }
     var controls = document.createElement('div');
-    var twelve = res.pay_basis === 'all_in_12_v2';
+    var twelve = res.pay_basis === 'all_in_12_v2' || res.pay_basis === 'inclusive_12_112_v1';
     if (res.awaiting === 'ready') {
       var pot = res.pot_total;
       var poolLabel = typeof pot === 'number' && Number.isFinite(pot) && pot >= 0
@@ -136,7 +136,7 @@
           if (!res || res.awaiting !== 'frozen') throw new Error('The split was not confirmed. Refresh before continuing.');
           return paint(jobId);
         }
-        if (share.pay_basis === 'all_in_12_v2') {
+        if (share.pay_basis === 'all_in_12_v2' || share.pay_basis === 'inclusive_12_112_v1') {
           submitted[share.group_id] = !(res && res.success === true && res.invoice_id)
             ? 'Submission outcome needs an office check. Do not submit this share again.'
             : res.group_release && res.group_release.released === true

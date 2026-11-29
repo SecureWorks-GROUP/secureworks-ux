@@ -390,7 +390,7 @@ export function oldAppLines(builder) {
     if (!c || c.included === false) return;
     if (Number(c.travel_amount) > 0) out.push({ where: 'travel', index: i, words: [c.job_number, 'travel ' + money2(c.travel_amount), String(c.travel_note || '').trim()].filter(Boolean).join(', ') });
     const off = (Array.isArray(c.wo_lump_lines) ? c.wo_lump_lines : []).filter((l) => l && Number(l.amount) > 0);
-    if (off.length) out.push({ where: 'card_lump', index: i, words: [c.job_number, money2(off.reduce((s, l) => s + Number(l.amount), 0)) + ' taken off the work order'].filter(Boolean).join(', ') });
+    if (off.length) out.push({ where: 'card_lump', index: i, words: [c.job_number, money2(off.reduce((s, l) => s + Number(l.amount), 0)) + ' work order adjustment'].filter(Boolean).join(', ') });
   });
   return out;
 }

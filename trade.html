@@ -29550,26 +29550,35 @@
     // bill, so the bill total is the server's trade_payable. This PDF is
     // attached to that bill: it carries the same row and the same total.
     var pdfDeduction = persistedMoney.deduction && persistedMoney.deduction.paid != null ? persistedMoney.deduction : null;
-    doc.text('Earned', margin + 105, y);
+    var isInclusiveSuper = persistedMoney && persistedMoney.super_basis === 'inclusive_12_112_v1';
+    doc.text(isInclusiveSuper ? 'Total (includes super)' : 'Earned', margin + 105, y);
     doc.setTextColor(41, 60, 70);
     doc.text('$' + Number(persistedMoney.gross_earned).toFixed(2), colAmt, y, { align: 'right' });
     y += 5;
     if (persistedMoney) {
-      doc.setTextColor(80, 90, 100);
-      doc.text('Super (' + _invoiceRateLabel(persistedMoney.super_rate) + ') paid into your super fund', margin + 105, y);
-      doc.setTextColor(41, 60, 70);
-      doc.text('$' + Number(persistedMoney.super_amount).toFixed(2), colAmt, y, { align: 'right' });
-      y += 5;
-      doc.setTextColor(80, 90, 100);
-      doc.text('Your share of super (' + _invoiceRateLabel(workerRate) + ')', margin + 105, y);
-      doc.setTextColor(41, 60, 70);
-      doc.text('-$' + Number(persistedMoney.worker_withhold).toFixed(2), colAmt, y, { align: 'right' });
-      y += 5;
-      doc.setTextColor(80, 90, 100);
-      doc.text('Company covers the other ' + _invoiceRateLabel(workerRate), margin + 105, y);
-      doc.setTextColor(41, 60, 70);
-      doc.text('$' + Number(persistedMoney.company_contribution).toFixed(2), colAmt, y, { align: 'right' });
-      y += 5;
+      if (isInclusiveSuper) {
+        doc.setTextColor(80, 90, 100);
+        doc.text('Super (' + _invoiceRateLabel(persistedMoney.super_rate) + ') paid into your super fund', margin + 105, y);
+        doc.setTextColor(41, 60, 70);
+        doc.text('-$' + Number(persistedMoney.super_amount).toFixed(2), colAmt, y, { align: 'right' });
+        y += 5;
+      } else {
+        doc.setTextColor(80, 90, 100);
+        doc.text('Super (' + _invoiceRateLabel(persistedMoney.super_rate) + ') paid into your super fund', margin + 105, y);
+        doc.setTextColor(41, 60, 70);
+        doc.text('$' + Number(persistedMoney.super_amount).toFixed(2), colAmt, y, { align: 'right' });
+        y += 5;
+        doc.setTextColor(80, 90, 100);
+        doc.text('Your share of super (' + _invoiceRateLabel(workerRate) + ')', margin + 105, y);
+        doc.setTextColor(41, 60, 70);
+        doc.text('-$' + Number(persistedMoney.worker_withhold).toFixed(2), colAmt, y, { align: 'right' });
+        y += 5;
+        doc.setTextColor(80, 90, 100);
+        doc.text('Company covers the other ' + _invoiceRateLabel(workerRate), margin + 105, y);
+        doc.setTextColor(41, 60, 70);
+        doc.text('$' + Number(persistedMoney.company_contribution).toFixed(2), colAmt, y, { align: 'right' });
+        y += 5;
+      }
       doc.setTextColor(80, 90, 100);
       doc.text(pdfDeduction ? 'After super' : 'You get paid', margin + 105, y);
       doc.setTextColor(41, 60, 70);

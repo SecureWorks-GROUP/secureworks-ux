@@ -57,7 +57,13 @@ export function back(fallback = '/today') {
 }
 export function useRoute() {
   const [route, setRoute] = useState(current);
-  useEffect(() => { subs.add(setRoute); return () => subs.delete(setRoute); }, []);
+  useEffect(() => {
+    subs.add(setRoute);
+    const live = read('push');
+    if (live.path !== current.path) current = live;
+    setRoute((prev) => (prev.path === current.path && prev.key === current.key ? prev : current));
+    return () => subs.delete(setRoute);
+  }, []);
   return route;
 }
 export function currentRoute() { return current; }

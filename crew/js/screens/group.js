@@ -194,18 +194,26 @@ export function Group({ jobId }) {
   const stepNo = (i, done) => html`<span class=${cx('pay-stepno', done ? 'done' : i === step ? 'now' : '')}>${i + 1}</span>`;
 
   return page(html`
-    <${Section} label=${submitted ? 'Where it is up to' : 'Next'}>
-      <div class=${cx('block card pad pay-next', submitted && 'done')}>
-        <b>${next[0]}</b>
-        <p class="t-small">${serverSays || next[1]}</p>
+    ${frozen && num(g.my_share) != null ? html`
+      <div class="block pay-share-hero pay-gap">
+        <div class="pay-hero-top">
+          <span class="pay-hero-k">${paidDiffers ? 'Your pay (after 12% super)' : 'Your share'}</span>
+          <b class="pay-hero-amt">${cash(paidDiffers ? g.my_cash_pay : g.my_share)}</b>
+          <span class="pay-hero-sub">${submitted ? next[0] : 'Shares locked in · ready to invoice'}</span>
+        </div>
+        ${paidDiffers || num(g.my_super) ? html`<div class="pay-hero-grid">
+          ${num(g.my_super) ? html`<div class="pay-hero-cell"><span>Into your super (12%)</span><b class="super">${cash(g.my_super)}</b></div>` : null}
+          ${paidDiffers ? html`<div class="pay-hero-cell"><span>Total share (inc. super)</span><b>${cash(g.my_share)}</b></div>` : null}
+        </div>` : null}
       </div>
-      ${frozen && num(g.my_share) != null ? html`<div class="block pay-share-hero pay-gap">
-        ${paidDiffers ? html`<div class="kvrow pay-hero-main"><span class="k">Your share less super</span><span class="v">${cash(g.my_cash_pay)}</span></div>`
-          : html`<div class="kvrow pay-hero-main"><span class="k">Your share</span><span class="v">${cash(g.my_share)}</span></div>`}
-        ${num(g.my_super) ? html`<div class="kvrow pay-hero-super"><span class="k">Into your super</span><span class="v">${cash(g.my_super)}</span></div>` : null}
-        ${paidDiffers ? html`<div class="kvrow"><span class="k">Your share</span><span class="v">${cash(g.my_share)}</span></div>` : null}
-      </div>` : null}
-    <//>
+    ` : html`
+      <${Section} label=${submitted ? 'Where it is up to' : 'Next'}>
+        <div class=${cx('block card pad pay-next', submitted && 'done')}>
+          <b>${next[0]}</b>
+          <p class="t-small">${serverSays || next[1]}</p>
+        </div>
+      <//>
+    `}
 
     ${office.entered ? html`<${Section} label="Entered by the office">
       <div class="block card pad" data-office-entry>
@@ -225,9 +233,6 @@ export function Group({ jobId }) {
       ${num(g.pot_total) != null ? html`<${KV} k="The job pays the crew" v=${cash(g.pot_total)} />` : null}
       ${num(g.projected_my_share) != null ? html`<${KV} k="Your share so far" v=${cash(g.projected_my_share)} />` : null}
     </div>${num(g.projected_my_share) != null ? html`<p class="block t-small pay-note">Your share moves as hours come in. It is set when the shares are locked in.</p>` : null}` : null}
-    ${frozen && !submitted && num(g.my_budget) != null && g.budget_includes_super ? html`<p class="block t-small pay-note">${g.pay_basis === 'inclusive_12_112_v1'
-      ? `Your share is ${cash(g.my_share != null ? g.my_share : g.my_budget)} (includes 12% super): ${cash(g.my_cash_pay)} goes to your pay and ${cash(g.my_super)} goes into your super.`
-      : `Your part of the job is ${cash(g.my_budget)}, with your super inside it. The company pays the super, so nothing is held from your pay.`}</p>` : null}
 
     ${step === 3 && !blocked ? html`<div class="block card pad pay-gap"><${Toggle} label="Add GST" hint="Only if you are registered for GST." checked=${gst} onChange=${setGst} /></div>` : null}
 

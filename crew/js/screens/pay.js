@@ -110,24 +110,12 @@ export function Pay() {
           <span>Group jobs</span>${openGroupCount ? html`<span class="pay-pill-n">${openGroupCount}</span>` : null}
         </button>
       </div>
-      ${hubTab === 'all' ? html`<div class="pay-hub-tiles">
-        <button type="button" class="pay-tile" onClick=${() => go(thisInv ? '/pay/invoice/' + thisInv.id : '/pay/week/' + monday)}>
-          <span class="pay-tile-k">Weekly pay</span>
-          <span class="pay-tile-v">${thisInv ? (invoicePays(thisInv) != null ? cash(invoicePays(thisInv)) : 'Sent') : sheet && sheet.hours ? hrs(sheet.hours) : '0.0 h'}</span>
-          <span class="pay-tile-sub">${thisInv ? 'This week sent' : 'Timesheet & invoice'}</span>
-        </button>
-        <button type="button" class=${'pay-tile ' + (claimableGroup ? 'ready' : 'group')} onClick=${() => (primaryGroup ? go('/pay/group/' + primaryGroup.job_id) : setHubTab('groups'))}>
-          <span class="pay-tile-k">Group jobs</span>
-          <span class="pay-tile-v">${claimableGroup ? cash(claimableGroup.my_cash_pay != null ? claimableGroup.my_cash_pay : claimableGroup.my_share) : openGroupCount ? `${openGroupCount} active` : 'All done'}</span>
-          <span class="pay-tile-sub">${claimableGroup ? 'Ready to invoice' : toDo ? `${toDo} waiting on you` : 'Paid when finished'}</span>
-        </button>
-      </div>` : null}
     ` : null}
 
     ${groupsOn && hubTab === 'all' ? html`<${GroupPrompts} groupsData=${groups.data} bookings=${bookings} bookingsPending=${bookingsPending} hoursList=${hoursList} />` : null}
 
     ${groupsOn && hubTab === 'groups' ? html`
-      <${Section} label="All group jobs" right=${html`<span class="t-small t-strong">${groupList.length}</span>`}>
+      <${Section} label="Group jobs" right=${html`<span class="t-small t-strong">${groupList.length}</span>`}>
         <div class="block card pay-gcard">
           ${groupList.map((g) => {
             const readyClaim = !g.submitted && g.awaiting === 'frozen' && num(g.my_share) > 0;
@@ -144,7 +132,7 @@ export function Pay() {
             </button>`;
           })}
         </div>
-        <p class="block t-small pay-note">Log your group job days on your weekly timesheet as normal. Each group job splits and pays on its own once finished.</p>
+        <p class="block t-small pay-note">Log group days on your weekly timesheet. Each group job splits and pays on its own once finished.</p>
       <//>
     ` : null}
 
@@ -153,7 +141,6 @@ export function Pay() {
         <h2 class="t-cap">Pay week ${fmtWeek(monday)}</h2>
         <${StatusBadge} status=${thisInv ? 'sent' : sheetStatus} />
       </div>
-      ${groupsOn ? html`<p class="pay-weeksub">Log all your days on the timesheet. Hourly work goes on your weekly invoice; group jobs pay separately when finished.</p>` : null}
       <div class="pay-steps">
         <button type="button" class="pay-step" onClick=${() => go('/pay/week/' + monday)}>
           <span class=${'pay-stepno ' + (thisInv || ready ? 'done' : 'now')}>1</span>
@@ -162,7 +149,7 @@ export function Pay() {
         </button>
         <button type="button" class="pay-step" onClick=${() => (thisInv ? go('/pay/invoice/' + thisInv.id) : go('/pay/week/' + monday + '/invoice?from=pay'))}>
           <span class=${'pay-stepno ' + (thisInv ? 'done' : ready ? 'now' : '')}>2</span>
-          <span class="main"><b>Invoice</b><span class="sub t-num">${thisInv ? thisInv.invoice_number || 'Sent' : 'Made from your timesheet'}</span></span>
+          <span class="main"><b>Invoice</b><span class="sub t-num">${thisInv ? thisInv.invoice_number || 'Sent' : 'Hourly work & receipts'}</span></span>
           ${thisInv ? html`<${InvoiceBadge} inv=${thisInv} />` : html`<${StatusBadge} status=${thisBack ? 'sent_back' : 'not_sent'} />`}
         </button>
       </div>

@@ -373,7 +373,7 @@ export function Timesheet({ monday: mondayParam }) {
           <${DayCell} date=${r.date} />
           <span class="main"><b class="clip">${r.title}</b>
             <span class="pay-time clip">${r.timeText}</span>
-            <${JobLine} job=${{ job_number: r.jobNumber }}>${r.type ? html`<span class=${cx('pay-kind-pill', r.open === 'group' && 'group')}>${r.type}</span>` : null}<//></span>
+            <${JobLine} job=${{ job_number: r.jobNumber }}>${r.type ? html`<span class=${cx('pay-kind-pill', r.open === 'group' && 'group')}>${r.open === 'group' ? 'Group · paid on finish' : r.type}</span>` : null}<//></span>
           <span class="pay-hrs">${r.hours != null ? hrs(r.hours) : ''}</span>
         </button>`)}
         ${empty ? html`<p class="pay-empty">Nothing on this pay week yet. Jobs you were booked on show here by themselves. Worked somewhere that is missing? Add it.</p>` : null}

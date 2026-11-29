@@ -66,6 +66,7 @@ export function Job({ jobId, tab: tabParam }) {
   const q = useJob(jobId);
   const { bookings } = useMyBookings();
   const [tab, setTab] = useState(TABS.some((t) => t[0] === tabParam) ? tabParam : 'overview');
+  useEffect(() => { if (TABS.some((t) => t[0] === tabParam)) setTab(tabParam); }, [tabParam]);
   const data = q.data;
   const stub = jobStub(jobId) || (bookings.find((b) => b.jobId === jobId) || {}).job || null;
   const job = (data && data.job) || stub;
@@ -125,7 +126,7 @@ export function Job({ jobId, tab: tabParam }) {
           : closed ? html`<${Empty} title="This job is closed">Ask the office if you need something from it.<//>`
           : html`<${Empty} title="Add yourself to open this job">The scope, photos and notes open up once you are on the job.<//>`)
         : !data ? html`<div class="block" style="display:grid;gap:12px"><${Skel} h=${132} /><${Skel} w="80%" /><${Skel} w="60%" /></div>`
-        : tab === 'overview' ? html`<${Overview} jobId=${jobId} job=${job} data=${data} vertical=${vertical} user=${user} crew=${crew} myRows=${myRows} onJob=${onJob} viewOnly=${viewOnly} closed=${closed} payType=${payType} today=${today} live=${live} refreshing=${q.refreshing} onRefresh=${() => { q.refetch(); buzz(6); }} />`
+        : tab === 'overview' ? html`<${Overview} jobId=${jobId} job=${job} data=${data} vertical=${vertical} user=${user} crew=${crew} myRows=${myRows} onJob=${onJob} viewOnly=${viewOnly} closed=${closed} payType=${payType} today=${today} live=${live} refreshing=${q.refreshing} onRefresh=${() => { q.refetch(); buzz(6); }} onOpenTab=${(t) => { setTab(t); buzz(5); }} />`
         : tab === 'scope' ? html`<${ScopeTab} data=${data} job=${job} vertical=${vertical} videos=${videos} docs=${docs} user=${user} viewOnly=${viewOnly} onJob=${onJob} />`
         : tab === 'photos' ? html`<${PhotosTab} jobId=${jobId} photos=${photos} viewOnly=${viewOnly} live=${live} started=${myRows.some((r) => r.clockOn)} />`
         : tab === 'notes' ? html`<${NotesTab} jobId=${jobId} job=${job} notes=${notes} pending=${pendingNotes} user=${user} viewOnly=${viewOnly} />`
@@ -211,7 +212,7 @@ function BookSheet({ jobId, job, taken, onClose }) {
 }
 
 // ------------------------------------------------------------ overview ----
-function Overview({ jobId, job, data, vertical, user, crew, myRows, onJob, viewOnly, closed, payType, today, live, refreshing, onRefresh }) {
+function Overview({ jobId, job, data, vertical, user, crew, myRows, onJob, viewOnly, closed, payType, today, live, refreshing, onRefresh, onOpenTab }) {
   const money = user.seesMoney;
   const people = useMemo(() => peopleOf(crew, data.leadInstaller, user.id), [crew, data.leadInstaller, user.id]);
   const booked = spanWords(crew.map((c) => (c.scheduled_date || '').slice(0, 10)));
@@ -264,6 +265,7 @@ function Overview({ jobId, job, data, vertical, user, crew, myRows, onJob, viewO
         <${KV} k="Booked" v=${booked || 'Not booked yet'} />
         <${KV} k="Crew" v=${crewWords || 'Nobody yet'} onClick=${() => openCrew(jobId)} />
         ${siteNotes ? (siteNotes.length > 34 ? html`<div class="jr-stack"><span class="k">Site notes</span><span class="v">${siteNotes}</span></div>` : html`<${KV} k="Site notes" v=${siteNotes} />`) : null}
+        ${(data.purchaseOrders || []).length ? html`<${KV} k="Materials" v=${`${data.purchaseOrders.length} ${data.purchaseOrders.length === 1 ? 'order' : 'orders'} · ${data.purchaseOrders.map((p) => { const when = p.confirmed_delivery_date || p.delivery_date; const mode = p.fulfilment === 'pickup' ? 'Pickup' : 'Delivery'; return `${p.supplier_name || p.contact_name || 'Supplier'}${when ? ' (' + mode + ' ' + fmtDate(when) + ')' : p.fulfilment === 'pickup' ? ' (Pickup)' : ''}`; }).slice(0, 2).join(', ')}`} onClick=${() => (onOpenTab ? onOpenTab('files') : go(`/job/${jobId}?tab=files`, { replace: true }))} />` : null}
         ${reportJob
           ? html`<${KV} k=${reportLabel} v=${reportWords} onClick=${viewOnly ? null : () => go(`/job/${jobId}/report`)} />`
           : html`<${KV} k="Sign-off" v=${signoffWords} onClick=${canSignOff ? () => go(`/job/${jobId}/finish`) : null} />`}
@@ -377,6 +379,11 @@ function ScopeTab({ data, job, vertical, videos, docs, user, viewOnly, onJob }) 
       </div>
     <//>`) : null}
 
+    ${sealed && Array.isArray(sealed.accepted_variations) && sealed.accepted_variations.length ? html`<${Section} label="Approved variations">
+      <div class="block card">${sealed.accepted_variations.map((v, idx) => html`<div class="jr-row var" key=${idx}>
+        <span class="jr-what"><b>${noPrices(v.title || 'Approved variation', money)}</b>${v.description ? html`<span style="display:block;margin-top:2px">${noPrices(v.description, money)}</span>` : null}</span>
+      </div>`)}</div>
+    <//>` : null}
     ${sealed ? html`<${SealedScope} sealed=${sealed} />` : null}
 
     ${spec.length ? html`<${Section} label="Build details">
@@ -569,7 +576,7 @@ function FilesTab({ jobId, data, docs, user, viewOnly }) {
       ${pos.map((po) => { const approved = ['authorised', 'billed', 'sent', 'confirmed', 'delivered', 'submitted'].includes(String(po.status).toLowerCase()); const mine = receipts.filter((r) => r.po_id === po.id); const when = po.confirmed_delivery_date || po.delivery_date;
         return html`<div class="card jr-po" key=${po.id}>
           <div class="jr-pohead"><span><b class="t-strong">${po.supplier_name || po.contact_name || 'Supplier'}</b><span class="t-small t-num" style="display:block">${po.po_number || ''}</span></span>
-            ${!approved ? html`<${Badge} kind="warn">Not approved yet<//>` : when ? html`<${Badge} kind="ok">Delivery ${fmtDate(when)}<//>` : html`<${Badge}>Pick up<//>`}</div>
+            ${!approved ? html`<${Badge} kind="warn">Not approved yet<//>` : po.fulfilment === 'pickup' ? html`<${Badge} kind="ok">${when ? 'Pickup ' + fmtDate(when) : 'Pick up'}<//>` : when ? html`<${Badge} kind="ok">Delivery ${fmtDate(when)}<//>` : html`<${Badge}>Pick up<//>`}</div>
           ${(po.line_items || []).length ? html`<ul>${po.line_items.map((li) => html`<li>${li.quantity || li.Quantity ? (li.quantity || li.Quantity) + ' x ' : ''}${noPrices(li.description || li.Description || '', user.seesMoney)}</li>`)}</ul>` : null}
           ${!approved ? html`<p class="t-small">Do not buy against this order until the office approves it.</p>` : null}
           ${mine.length ? html`<${PhotoGrid} four photos=${mine.map((m) => ({ ...m, url: m.storage_url, thumb: m.thumbnail_url || m.storage_url }))} />` : null}

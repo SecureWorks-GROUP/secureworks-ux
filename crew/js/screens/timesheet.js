@@ -5,7 +5,7 @@
 // current Trade App uses) and on this phone for when there is no signal.
 import { html, cx, useCallback, useEffect, useMemo, useRef, useState } from '../lib/h.js';
 import { api, ApiError, friendly } from '../lib/api.js';
-import { useQuery, useStore, local, peekQuery, primeQuery } from '../lib/store.js';
+import { useQuery, useStore, local, invalidate, peekQuery, primeQuery } from '../lib/store.js';
 import { go, back } from '../lib/router.js';
 import { todayISO, mondayOf, addDays, fmtDay, fmtMoney, hoursBetween, fmtDow, fmtDom } from '../lib/dates.js';
 import { verticalOf, jobTitle } from '../lib/model.js';
@@ -19,6 +19,7 @@ import { Icon } from '../ui/icons.js';
 import { Page, Button, Sheet, StatusBadge, JobLine, KV, Field, Picks, TimeInput, BREAKS, Toggle, SkelRows, Empty, LoadError, toast, openOverlay, buzz, IconButton } from '../ui/kit.js';
 import { cash, hrs, plural, weekWords, sheetRows, sheetSummary, DayCell, InvoiceBadge } from '../ui/paybits.js';
 import { useInvoices, useHours, loadDraft, useGroupWeek } from './pay.js';
+import { DaySheet as GroupDaySheet } from './group.js';
 
 const hasWork = (d) => Object.keys(d.edits || {}).length > 0 || (d.added || []).length > 0 || (d.lumps || []).length > 0 || Boolean(d.notes) || d.gst != null;
 const codeOf = (err) => (err && ((err.body && err.body.code) || err.code)) || '';
@@ -340,6 +341,24 @@ export function Timesheet({ monday: mondayParam }) {
     <//>`;
   }
 
+  const openGroupDay = (r) => {
+    const grp = (groups || []).find((x) => String(x.job_id) === String(r.jobId)) || null;
+    const share = grp && grp.share ? grp.share : null;
+    const frozen = share && (share.awaiting === 'frozen' || Boolean(share.submitted));
+    const isMember = share && share.participant !== false && Boolean(share.group_id || share.awaiting);
+    if (!grp || frozen || !isMember) { go('/pay/group/' + r.jobId); return; }
+    const idBody = share.group_id ? { group_id: share.group_id } : { job_id: r.jobId };
+    const daysKey = `group-days:${w.user.id}:${r.jobId}`;
+    const taken = Array.isArray(grp.days) ? grp.days : [];
+    openOverlay((close) => html`<${GroupDaySheet} idBody=${idBody} taken=${taken} initialDate=${r.date} jobTitle=${r.title}
+      onOpenGroup=${() => go('/pay/group/' + r.jobId)} onClose=${close}
+      onSaved=${(day) => {
+        const prev = local.get(daysKey, []);
+        local.set(daysKey, [...prev.filter((x) => x.work_date !== day.work_date), day]);
+        invalidate('groups'); invalidate('group:' + r.jobId); invalidate('hours');
+      }} />`);
+  };
+
   const empty = !rows.length && !ahead;
   return html`<${Page} title="Timesheet" back="Pay" onBack=${() => back('/pay')} right=${html`<${StatusBadge} status=${sentBack ? 'sent_back' : 'draft'} />`} flush
     foot=${html`<${Button} block class="big" busy=${leaving} disabled=${!data || (!lines.length && !groups.length)} onClick=${review}>Review invoice<//>`}>
@@ -350,11 +369,11 @@ export function Timesheet({ monday: mondayParam }) {
       <${OldLinesNote} w=${w} />
       <div class="pay-thead" aria-hidden="true"><span>Day</span><span>Job and time</span><span>Hours</span></div>
       <div class="pay-rows">
-        ${rows.map((r) => html`<button type="button" class=${cx('pay-row', r.tone)} key=${r.key} onClick=${() => (r.open === 'group' ? go('/pay/group/' + r.jobId) : w.edit(r.line))}>
+        ${rows.map((r) => html`<button type="button" class=${cx('pay-row', r.tone, r.open === 'group' && 'pay-row-group')} key=${r.key} onClick=${() => (r.open === 'group' ? openGroupDay(r) : w.edit(r.line))}>
           <${DayCell} date=${r.date} />
           <span class="main"><b class="clip">${r.title}</b>
             <span class="pay-time clip">${r.timeText}</span>
-            <${JobLine} job=${{ job_number: r.jobNumber }}>${r.type}<//></span>
+            <${JobLine} job=${{ job_number: r.jobNumber }}>${r.type ? html`<span class=${cx('pay-kind-pill', r.open === 'group' && 'group')}>${r.open === 'group' ? 'Group · paid on finish' : r.type}</span>` : null}<//></span>
           <span class="pay-hrs">${r.hours != null ? hrs(r.hours) : ''}</span>
         </button>`)}
         ${empty ? html`<p class="pay-empty">Nothing on this pay week yet. Jobs you were booked on show here by themselves. Worked somewhere that is missing? Add it.</p>` : null}
@@ -453,7 +472,7 @@ function LineSheet({ line, ctx, onSave, onClose }) {
         <${Field} label="Note (optional)"><input class="input" value=${f.description} onInput=${(e) => set('description', e.currentTarget.value)} /><//>
       ` : line.kind === 'deduction' ? html`
         <div class="card pay-out"><span class="t-cap">${line.title}</span><b class="t-figure">${cash(line.amount)}</b></div>
-        <p class="t-small">An amount taken off the whole invoice cannot be sent from this app. Remove it. If money needs to come off your pay, tell the office and they will do it.</p>
+        <p class="t-small">A whole-invoice adjustment cannot be sent from this app. Remove it and tell the office if an adjustment is needed.</p>
       ` : html`
         <${Field} label=${line.kind === 'commission' ? 'Commission amount (before GST)' : line.kind === 'deduction' ? 'Adjustment amount (before GST)' : 'Amount (before GST)'}><input class="input big" type="number" inputmode="decimal" min="0" value=${f.amount} onInput=${(e) => set('amount', e.currentTarget.value)} placeholder="$" /><//>
         ${line.kind !== 'commission' ? html`<${Field} label="What it is for"><input class="input" value=${f.description} onInput=${(e) => set('description', e.currentTarget.value)} /><//>` : null}

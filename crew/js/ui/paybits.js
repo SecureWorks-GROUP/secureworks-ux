@@ -32,11 +32,11 @@ export function clock(t) {
   h = h % 12; if (h === 0) h = 12;
   return `${h}:${m[2]} ${ap}`;
 }
-/** '7:00 am to 3:30 pm · 30 min break' */
+/** '7:00 am to 3:30 pm · 30m break' */
 export function timeLine(start, finish, breakMin) {
   if (!start || !finish) return '';
   const b = Number(breakMin) || 0;
-  return `${clock(start)} to ${clock(finish)} · ${b ? b + ' min break' : 'no break'}`;
+  return `${clock(start)} to ${clock(finish)} · ${b ? b + 'm break' : 'no break'}`;
 }
 /** The same, from a server row with start_time, finish_time, break_minutes. */
 export function whenWords(row) {
@@ -95,13 +95,14 @@ export function sheetRows(lines, groups, { monday, rateEditable }) {
     const days = (g.days || []).filter((d) => d.work_date >= monday && d.work_date <= sunday);
     for (const d of days) {
       const h = d.hours != null ? Number(d.hours) : hoursBetween(d.start_time, d.finish_time, d.break_minutes || 0);
-      rows.push({ ...head, key: 'g:' + g.job_id + ':' + d.work_date, date: d.work_date, tone: '', timeText: whenWords(d) || 'Recorded on the group work order', hours: h > 0 ? h : null });
+      const timeStr = whenWords(d);
+      rows.push({ ...head, key: 'g:' + g.job_id + ':' + d.work_date, date: d.work_date, tone: '', timeText: timeStr || 'Hours logged', hours: h > 0 ? h : null });
     }
     for (const d of g.booked_dates || []) {
       const day = String(d).slice(0, 10);
       if (days.some((x) => x.work_date === day)) continue;
       if (day > today) { ahead += 1; continue; }
-      rows.push({ ...head, key: 'g:' + g.job_id + ':' + day, date: day, tone: 'mute', timeText: 'Add your hours on the group work order', hours: null });
+      rows.push({ ...head, key: 'g:' + g.job_id + ':' + day, date: day, tone: 'mute', timeText: 'Tap to add hours', hours: null });
     }
   }
   rows.sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.title.localeCompare(b.title));

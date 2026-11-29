@@ -147,7 +147,7 @@ export function Group({ jobId }) {
     if (err instanceof ApiError && err.refused) { toast(friendly(err) + ' Nothing was sent.', { kind: 'bad', ms: 7000 }); shareQ.refetch(); return; }
     let outcome = 'unsure';
     if (res && res.success === true && res.invoice_id) {
-      if (g.pay_basis === 'all_in_12_v2') outcome = res.group_release && res.group_release.released === true ? 'released' : 'saved';
+      if (g.pay_basis === 'all_in_12_v2' || g.pay_basis === 'inclusive_12_112_v1' || g.budget_includes_super === true) outcome = res.group_release && res.group_release.released === true ? 'released' : 'saved';
       else if (res.office_review === 'held' && !res.xero_bill_id) outcome = 'review';
     }
     if (outcome === 'unsure') { const at = new Date().toISOString(); local.set(unsureKey, at); setUnsure(at); } else buzz([14, 60, 14, 60, 30]);
@@ -194,17 +194,26 @@ export function Group({ jobId }) {
   const stepNo = (i, done) => html`<span class=${cx('pay-stepno', done ? 'done' : i === step ? 'now' : '')}>${i + 1}</span>`;
 
   return page(html`
-    <${Section} label=${submitted ? 'Where it is up to' : 'Next'}>
-      <div class="block card pad pay-next">
-        <b>${next[0]}</b>
-        <p class="t-small">${serverSays || next[1]}</p>
+    ${frozen && num(g.my_share) != null ? html`
+      <div class="block pay-share-hero pay-gap">
+        <div class="pay-hero-top">
+          <span class="pay-hero-k">${paidDiffers ? 'Your pay (after 12% super)' : 'Your share'}</span>
+          <b class="pay-hero-amt">${cash(paidDiffers ? g.my_cash_pay : g.my_share)}</b>
+          <span class="pay-hero-sub">${submitted ? next[0] : 'Shares locked in · ready to invoice'}</span>
+        </div>
+        ${paidDiffers || num(g.my_super) ? html`<div class="pay-hero-grid">
+          ${num(g.my_super) ? html`<div class="pay-hero-cell"><span>Into your super (12%)</span><b class="super">${cash(g.my_super)}</b></div>` : null}
+          ${paidDiffers ? html`<div class="pay-hero-cell"><span>Total share (inc. super)</span><b>${cash(g.my_share)}</b></div>` : null}
+        </div>` : null}
       </div>
-      ${frozen && num(g.my_share) != null ? html`<div class="block card pay-gap">
-        <${KV} k="Your share" v=${html`<span class="t-figure">${cash(g.my_share)}</span>`} />
-        ${paidDiffers ? html`<${KV} k="Your share less super" v=${cash(g.my_cash_pay)} />` : null}
-        ${num(g.my_super) ? html`<${KV} k="Into your super" v=${cash(g.my_super)} />` : null}
-      </div>` : null}
-    <//>
+    ` : html`
+      <${Section} label=${submitted ? 'Where it is up to' : 'Next'}>
+        <div class=${cx('block card pad pay-next', submitted && 'done')}>
+          <b>${next[0]}</b>
+          <p class="t-small">${serverSays || next[1]}</p>
+        </div>
+      <//>
+    `}
 
     ${office.entered ? html`<${Section} label="Entered by the office">
       <div class="block card pad" data-office-entry>
@@ -224,7 +233,6 @@ export function Group({ jobId }) {
       ${num(g.pot_total) != null ? html`<${KV} k="The job pays the crew" v=${cash(g.pot_total)} />` : null}
       ${num(g.projected_my_share) != null ? html`<${KV} k="Your share so far" v=${cash(g.projected_my_share)} />` : null}
     </div>${num(g.projected_my_share) != null ? html`<p class="block t-small pay-note">Your share moves as hours come in. It is set when the shares are locked in.</p>` : null}` : null}
-    ${frozen && !submitted && num(g.my_budget) != null && g.budget_includes_super ? html`<p class="block t-small pay-note">Your part of the job is ${cash(g.my_budget)}, with your super inside it. The company pays the super, so nothing is held from your pay.</p>` : null}
 
     ${step === 3 && !blocked ? html`<div class="block card pad pay-gap"><${Toggle} label="Add GST" hint="Only if you are registered for GST." checked=${gst} onChange=${setGst} /></div>` : null}
 
@@ -243,9 +251,10 @@ export function Group({ jobId }) {
         </div>
         <div class="pay-gstep">${stepNo(1, signed)}
           <div class="main"><b>Customer signs off</b>
-            <span class="how">${signed ? `Signed${signoff && signoff.name ? ' by ' + signoff.name : ''}${signoff && signoff.at ? ', ' + fmtDay(tsToDate(signoff.at)) : ''}.` : notHappy ? `${signoff && signoff.name ? signoff.name : 'The customer'} listed things to fix${signoff && signoff.at ? ' on ' + fmtDay(tsToDate(signoff.at)) : ''}. They sign again once those are done.` : hoursDone ? 'Hand them your phone, or the office can send them a link.' : 'Once everyone has their hours in.'}</span>
+            <span class="how">${signed ? `Signed${signoff && signoff.name ? ' by ' + signoff.name : ''}${signoff && signoff.at ? ', ' + fmtDay(tsToDate(signoff.at)) : ''}.` : notHappy ? `${signoff && signoff.name ? signoff.name : 'The customer'} listed things to fix${signoff && signoff.at ? ' on ' + fmtDay(tsToDate(signoff.at)) : ''}. They sign again once those are done.` : awaiting === 'ready' ? 'Optional right now: you can lock in shares without waiting, or get the customer to sign on your phone.' : hoursDone ? 'Hand them your phone, or the office can send them a link.' : 'Once everyone has their hours in.'}</span>
             ${signed && signoff && signoff.happy === false ? html`<span class="how t-bad">They listed things to fix. The office will be in touch about them.</span>` : null}
             ${signed && !frozen ? html`<span class="how">If anyone changes their hours now, the customer has to sign again.</span>` : null}
+            ${!signed && !frozen && step !== 1 ? html`<div><${Button} kind="line" small onClick=${sign}>Get customer sign-off (optional)<//></div>` : null}
           </div>
         </div>
         <div class="pay-gstep">${stepNo(2, frozen)}
@@ -281,7 +290,7 @@ function nextWords({ awaiting, signed, submitted, release, blocked, myHours, not
   if (awaiting === 'awaiting_crew_approval') return ['Waiting on the crew', 'The crew still has to confirm the hours.'];
   if (notHappy && awaiting !== 'ready' && awaiting !== 'frozen') return ['Fix what the customer listed', 'The customer was not happy to sign the job off yet. Fix what they listed, then get them to sign again.'];
   if (awaiting === 'awaiting_signoff' || (!signed && awaiting !== 'ready' && awaiting !== 'frozen')) return ['Get the customer to sign', 'All the hours are in. The customer signs the job off on your phone, then the shares can be locked in.'];
-  if (awaiting === 'ready') return ['Lock in the shares', 'Hours are in and the customer has signed. Lock it in to set your share.'];
+  if (awaiting === 'ready') return ['Lock in the shares', signed ? 'Hours are in and the customer has signed. Lock it in to split the job by each person\'s hours and rate.' : 'All hours are in. Lock it in to split the job by each person\'s hours and rate.'];
   if (awaiting === 'frozen') return ['Invoice your share', 'The shares are set. Send yours and you are done.'];
   return ['Group work order', 'Open each step below to see where it is up to.'];
 }
@@ -307,13 +316,18 @@ function DisputeSheet({ onClose, onSend }) {
 }
 
 // ------------------------------------------------------------- add a day
-function DaySheet({ idBody, taken, onSaved, onClose }) {
+export function DaySheet({ idBody, taken, initialDate = null, jobTitle: sheetJobTitle = '', onOpenGroup = null, onSaved, onClose }) {
   const today = todayISO();
-  const [week, setWeek] = useState(mondayOf(today));
-  const [date, setDate] = useState(null);
+  const seedDay = initialDate && initialDate <= today ? initialDate : null;
+  const seedEntry = seedDay ? taken.find((x) => x.work_date === seedDay) : null;
+  const [week, setWeek] = useState(mondayOf(seedDay || today));
+  const [date, setDate] = useState(seedDay);
   const [typedDay, setTypedDay] = useState(''); // what is in the date box, kept so a refused day is said, not cleared
-  const [start, setStart] = useState(''); const [finish, setFinish] = useState('');
-  const [brk, setBrk] = useState(null); const [other, setOther] = useState('');
+  const [start, setStart] = useState(() => (seedEntry && seedEntry.start_time ? String(seedEntry.start_time).slice(0, 5) : ''));
+  const [finish, setFinish] = useState(() => (seedEntry && seedEntry.finish_time ? String(seedEntry.finish_time).slice(0, 5) : ''));
+  const seedBrk = seedEntry && seedEntry.start_time ? Number(seedEntry.break_minutes) || 0 : null;
+  const [brk, setBrk] = useState(() => (seedBrk == null ? null : BREAKS.some(([v]) => v === seedBrk) ? seedBrk : 'other'));
+  const [other, setOther] = useState(() => (seedBrk != null && !BREAKS.some(([v]) => v === seedBrk) ? String(seedBrk) : ''));
   const [busy, setBusy] = useState(false);
   const breakMin = brk === 'other' ? Math.max(0, Math.round(Number(other) || 0)) : brk;
   const hours = brk == null ? NaN : hoursBetween(start, finish, breakMin);
@@ -345,8 +359,11 @@ function DaySheet({ idBody, taken, onSaved, onClose }) {
       shut();
     } catch (err) { setBusy(false); toast(friendly(err), { kind: 'bad', ms: 6500 }); }
   };
-  return html`<${Sheet} title="Add a day you worked" sub="Hours are worked out from your start, finish and break." onClose=${onClose}
-    foot=${(shut) => html`<${Button} block busy=${busy} disabled=${!ok} onClick=${() => save(shut)}>${ok ? `Save ${fmtDay(date)} · ${hrs(hours)}` : 'Save the day'}<//>`}>
+  return html`<${Sheet} title=${sheetJobTitle ? `${sheetJobTitle} · Group hours` : 'Add a day you worked'} sub="Paid through the group work order when finished. Hours are worked out from your start, finish and break." onClose=${onClose}
+    foot=${(shut) => html`<div class="stack tight">
+      <${Button} block busy=${busy} disabled=${!ok} onClick=${() => save(shut)}>${ok ? `Save ${fmtDay(date)} · ${hrs(hours)}` : 'Save the day'}<//>
+      ${onOpenGroup ? html`<${Button} kind="line" block onClick=${() => { onClose(); onOpenGroup(); }}>Open group work order split<//>` : null}
+    </div>`}>
     <div class="stack">
       <${Field} label=${weekLabel}>
         <div class="daypicks">${weekDays(week).map((d) => html`<button type="button" class=${cx('daypick', d === today && 'today')} disabled=${d > today} aria-pressed=${String(date === d)} onClick=${() => pick(d)}>

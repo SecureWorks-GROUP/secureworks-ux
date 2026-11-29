@@ -333,18 +333,34 @@ export function GroupPrompts({ groupsData, bookings, bookingsPending = false, ho
   <//>`;
 }
 
-/** One invoice in a list: the pay week, its number and date, its state and what it pays. */
+/** One invoice in a list: weekly pay week, group job share, or legacy work order. */
 export function InvoiceRow({ inv, from, note: given }) {
   // A holding invoice pays nothing itself; a follow-on pays lines the office approved later. Only when the list says so.
   const held = isHeldInvoice(inv);
   const note = given || (held ? 'Lines waiting on office' : isFollowOn(inv) ? 'Lines the office approved later' : '');
   const pays = held ? null : invoicePays(inv);
   const week = (inv.week_start || '').slice(0, 10);
+  const isGroup = inv.is_group_share === true || inv.invoice_source === 'group_work_order' || inv.invoice_source === 'group_share';
+  const isWo = !week && !isGroup && inv.invoice_source === 'work_order';
+  const title = week
+    ? fmtWeek(week)
+    : isGroup
+      ? (inv.job_label ? inv.job_label : 'Group job share')
+      : isWo
+        ? (inv.job_label ? inv.job_label : 'Work order')
+        : (inv.job_label || 'One-off invoice');
+  const pill = week ? 'Weekly' : isGroup ? 'Group job' : isWo ? 'Work order' : '';
   const day = inv.paid_at ? 'paid ' + fmtDate(tsToDate(inv.paid_at)) : inv.submitted_at ? fmtDate(tsToDate(inv.submitted_at)) : '';
   return html`<button type="button" class="item pay-inv" onClick=${() => go('/pay/invoice/' + inv.id + (from ? '?from=' + from : ''))}>
-    <span class="main"><b>${week ? fmtWeek(week) : inv.invoice_source === 'work_order' ? 'Work order' : 'One-off invoice'}</b>
-      <span class="sub t-num">${[inv.invoice_number, day].filter(Boolean).join(' · ')}</span>
-      ${note ? html`<span class="sub">${note}</span>` : null}</span>
+    <span class="main">
+      <b>${title}</b>
+      <span class="pay-detail">
+        ${pill ? html`<span class=${'pay-kind-pill' + (isGroup ? ' group' : '')}>${pill}</span>` : null}
+        ${inv.job_number ? html`<span class="jobtag">${inv.job_number}</span>` : null}
+        <span class="t-num">${[inv.invoice_number, day].filter(Boolean).join(' · ')}</span>
+      </span>
+      ${note ? html`<span class="sub">${note}</span>` : null}
+    </span>
     <span class="side"><span class="pay-figure">${pays == null ? '' : cash(pays)}</span><${InvoiceBadge} inv=${inv} /></span>
   </button>`;
 }

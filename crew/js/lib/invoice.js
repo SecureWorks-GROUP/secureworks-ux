@@ -24,7 +24,7 @@ export function invoiceState(inv) {
   const s = String(inv.status || '').toLowerCase();
   if (s === 'paid' || inv.paid === true) return ['Paid', 'ok'];
   if (s === 'pushed_to_xero') return ['With the bookkeeper', 'hi'];
-  if (s === 'approved' || s === 'pending_acknowledgment' || s === 'acknowledged' || s === 'queried' || s === 'pending_ops_review') return ['With the office', 'warn'];
+  if (s === 'submitted' || s === 'approved' || s === 'pending_acknowledgment' || s === 'acknowledged' || s === 'queried' || s === 'pending_ops_review') return ['With the office', 'warn'];
   if (s === 'ops-reject') return ['Sent back to you', 'bad'];
   if (s === 'draft') return ['Not sent', ''];
   return [s || 'Sent', ''];

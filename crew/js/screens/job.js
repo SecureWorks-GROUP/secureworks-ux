@@ -378,6 +378,11 @@ function ScopeTab({ data, job, vertical, videos, docs, user, viewOnly, onJob }) 
       </div>
     <//>`) : null}
 
+    ${sealed && Array.isArray(sealed.accepted_variations) && sealed.accepted_variations.length ? html`<${Section} label="Approved variations">
+      <div class="block card">${sealed.accepted_variations.map((v, idx) => html`<div class="jr-row var" key=${idx}>
+        <span class="jr-what"><b>${noPrices(v.title || 'Approved variation', money)}</b>${v.description ? html`<span style="display:block;margin-top:2px">${noPrices(v.description, money)}</span>` : null}</span>
+      </div>`)}</div>
+    <//>` : null}
     ${sealed ? html`<${SealedScope} sealed=${sealed} />` : null}
 
     ${spec.length ? html`<${Section} label="Build details">

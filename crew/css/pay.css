@@ -85,7 +85,7 @@
 .pay-row.pay-row-group::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 4px; border-radius: 0 4px 4px 0; background: var(--orange); }
 .pay-row .main { display: grid; gap: 3px; min-width: 0; }
 .pay-row .main b { font-size: 15px; line-height: 20px; font-weight: 800; color: var(--slate); }
-.pay-time { font-size: 12.5px; line-height: 17px; font-variant-numeric: tabular-nums; color: var(--mid); font-weight: 600; }
+.pay-time { font-size: 12px; line-height: 17px; font-variant-numeric: tabular-nums; color: var(--mid); font-weight: 600; }
 .pay-hrs { font-size: 16.5px; line-height: 22px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--slate); }
 .pay-row.todo { background: #FFFFFF; }
 .pay-row.todo .pay-time { color: var(--ember); font-weight: 700; }

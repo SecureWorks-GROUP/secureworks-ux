@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Delivery Confirmation · SecureWorks Group</title>
+  <style>
+    :root {
+      --bg: #f6f8fa;
+      --card: #ffffff;
+      --slate: #1f2e37;
+      --mid: #536471;
+      --line: #e2e8f0;
+      --orange: #F15A29;
+      --orange-dark: #d94c1f;
+      --ok: #15803d;
+      --ok-bg: #ecfdf5;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--slate);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+    .brand-mark { width: 34px; height: 34px; border-radius: 10px; background: var(--orange); color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 16px; }
+    .brand-name { font-weight: 800; font-size: 16px; letter-spacing: -0.01em; }
+    .brand-sub { font-size: 12px; color: var(--mid); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+      margin-bottom: 14px;
+    }
+    h1 { margin: 0 0 6px; font-size: 21px; line-height: 1.25; }
+    .sub { margin: 0; color: var(--mid); font-size: 14px; }
+    .kv-list { display: grid; gap: 10px; margin-top: 14px; }
+    .kv { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; background: #f8fafc; border-radius: 10px; border: 1px solid var(--line); font-size: 14px; }
+    .kv span { color: var(--mid); }
+    .kv b { text-align: right; }
+    .photo-box { position: relative; margin-top: 14px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #0f172a; }
+    .photo-box img { display: block; width: 100%; max-height: 320px; object-fit: cover; }
+    .pin {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      background: var(--orange);
+      color: #fff;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+      border: 2px solid #fff;
+      white-space: nowrap;
+    }
+    .pin::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: -6px;
+      transform: translateX(-50%);
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-top: 6px solid var(--orange);
+    }
+    .pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; margin-top: 12px; }
+    .pill.ok { background: var(--ok-bg); color: var(--ok); }
+    .pill.warn { background: var(--warn-bg); color: var(--warn); }
+    label.check { display: flex; align-items: flex-start; gap: 10px; margin: 14px 0; font-size: 14px; cursor: pointer; }
+    label.check input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--orange); }
+    textarea, input[type="text"] {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 11px 12px;
+      font: inherit;
+      font-size: 14px;
+      color: var(--slate);
+      background: #fff;
+    }
+    .btns { display: grid; gap: 10px; margin-top: 14px; }
+    button {
+      border: 0;
+      border-radius: 12px;
+      padding: 14px 16px;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--orange); color: #fff; }
+    .btn-primary:hover { background: var(--orange-dark); }
+    .btn-secondary { background: #fff; color: var(--slate); border: 1.5px solid #cbd5e1; }
+    .btn-ok { background: var(--ok); color: #fff; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .muted { color: var(--mid); font-size: 13px; }
+    .err { color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 14px; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand">
+      <div class="brand-mark">SW</div>
+      <div>
+        <div class="brand-name">SecureWorks Group</div>
+        <div class="brand-sub">Material Delivery Confirmation</div>
+      </div>
+    </div>
+    <div id="app" class="card"><p class="muted">Loading your delivery details...</p></div>
+  </div>
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.search);
+      var token = params.get('token') || '';
+      var mode = params.get('mode') === 'arrival' ? 'arrival' : 'drop';
+      var apiBase = location.hostname === 'quote.secureworksgroup.app'
+        ? '/q/delivery-confirm'
+        : 'https://kevgrhcjxspbxgovpmfl.supabase.co/functions/v1/send-quote/delivery-confirm';
+      var root = document.getElementById('app');
+
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+        });
+      }
+      function niceDay(iso) {
+        if (!iso || !/^\d{4}-\d{2}-\d{2}/.test(iso)) return 'To be confirmed';
+        var d = new Date(iso.slice(0, 10) + 'T00:00:00Z');
+        return d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+      }
+      function showError(msg) {
+        root.innerHTML = '<div class="err">' + esc(msg) + '</div>';
+      }
+      if (!token) { showError('This delivery link is missing its confirmation code.'); return; }
+
+      var state = null;
+      var showChangeForm = false;
+
+      function render() {
+        var d = state;
+        var delivHtml = (d.deliveries || []).map(function (x) {
+          return '<div class="kv"><span>' + esc(x.supplier_name) + '</span><b>' + esc(niceDay(x.delivery_date)) + (x.on_site ? ' · On site' : '') + '</b></div>';
+        }).join('') || '<div class="kv"><span>Delivery date</span><b>To be confirmed</b></div>';
+
+        var photoHtml = '';
+        if (d.drop_photo_url) {
+          var pin = (d.drop_photo_pin_x != null && d.drop_photo_pin_y != null)
+            ? '<div class="pin" style="left:' + Number(d.drop_photo_pin_x) + '%;top:' + Number(d.drop_photo_pin_y) + '%;">DROP HERE</div>'
+            : '';
+          photoHtml = '<div class="photo-box"><img src="' + esc(d.drop_photo_url) + '" alt="Drop zone photo" />' + pin + '</div>';
+        }
+
+        if (mode === 'arrival') {
+          var arrBanner = d.arrival_confirmed_at
+            ? '<div class="pill ' + (d.arrival_response_kind === 'arrived_ok' ? 'ok' : 'warn') + '">' +
+                (d.arrival_response_kind === 'arrived_ok' ? 'Thanks! Confirmed on site.' : 'Issue reported to our office.') + '</div>'
+            : '';
+          root.innerHTML =
+            '<h1>Did your materials arrive safely?</h1>' +
+            '<p class="sub">' + esc(d.address) + (d.job_number ? ' · ' + esc(d.job_number) : '') + '</p>' +
+            arrBanner +
+            '<div class="kv-list">' + delivHtml + '</div>' +
+            '<div style="margin-top:14px;"><textarea id="note" rows="3" placeholder="Optional note (e.g. stacked on driveway, or note anything missing/damaged)...">' + esc(d.arrival_response_note || '') + '</textarea></div>' +
+            '<div class="btns">' +
+              '<button class="btn-ok" id="btnOk">Yes, materials arrived safely</button>' +
+              '<button class="btn-secondary" id="btnIssue">Something is missing or did not arrive</button>' +
+            '</div>';
+          document.getElementById('btnOk').onclick = function () { submit('arrival', 'arrived_ok'); };
+          document.getElementById('btnIssue').onclick = function () { submit('arrival', 'arrived_issue'); };
+          return;
+        }
+
+        var dropBanner = d.client_confirmed_at
+          ? '<div class="pill ' + (d.client_response_kind === 'approved' ? 'ok' : 'warn') + '">' +
+              (d.client_response_kind === 'approved' ? 'Confirmed: all good to drop here' : 'Change requested — our office has your note') + '</div>'
+          : '';
+
+        root.innerHTML =
+          '<h1>Confirm your material delivery</h1>' +
+          '<p class="sub">' + esc(d.address) + (d.job_number ? ' · ' + esc(d.job_number) : '') + '</p>' +
+          dropBanner +
+          '<div class="kv-list">' +
+            delivHtml +
+            '<div class="kv"><span>Proposed drop zone</span><b>' + esc(d.drop_zone_label || 'Driveway / front verge') + '</b></div>' +
+            (d.drop_zone_note ? '<div class="kv"><span>Drop note</span><b>' + esc(d.drop_zone_note) + '</b></div>' : '') +
+            (d.access_notes ? '<div class="kv"><span>Access note</span><b>' + esc(d.access_notes) + '</b></div>' : '') +
+          '</div>' +
+          photoHtml +
+          '<label class="check"><input type="checkbox" id="atl" ' + (d.authority_to_leave ? 'checked' : '') + ' /><span><b>Authority to Leave:</b> Okay for the driver to unload in this spot if nobody is home.</span></label>' +
+          (showChangeForm
+            ? '<div style="margin-top:8px;"><textarea id="note" rows="3" placeholder="Tell us where you prefer it dropped, gate code, or if you need a different day...">' + esc(d.client_response_note || '') + '</textarea></div>' +
+              '<div class="btns"><button class="btn-primary" id="btnSendChange">Send change request to office</button><button class="btn-secondary" id="btnCancelChange">Back</button></div>'
+            : '<div class="btns">' +
+                '<button class="btn-primary" id="btnApprove">All good, drop it there</button>' +
+                '<button class="btn-secondary" id="btnChange">Put it somewhere else or change day</button>' +
+              '</div>');
+
+        if (showChangeForm) {
+          document.getElementById('btnSendChange').onclick = function () { submit('drop', 'change_requested'); };
+          document.getElementById('btnCancelChange').onclick = function () { showChangeForm = false; render(); };
+        } else {
+          document.getElementById('btnApprove').onclick = function () { submit('drop', 'approved'); };
+          document.getElementById('btnChange').onclick = function () { showChangeForm = true; render(); };
+        }
+      }
+
+      function submit(submitMode, response) {
+        var noteEl = document.getElementById('note');
+        var atlEl = document.getElementById('atl');
+        var btns = root.querySelectorAll('button');
+        btns.forEach(function (b) { b.disabled = true; });
+        fetch(apiBase, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            token: token,
+            mode: submitMode,
+            response: response,
+            note: noteEl ? noteEl.value : '',
+            authority_to_leave: atlEl ? atlEl.checked : false
+          })
+        }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Could not save'); return j; }); })
+          .then(function () {
+            if (submitMode === 'arrival') {
+              state.arrival_response_kind = response;
+              state.arrival_confirmed_at = new Date().toISOString();
+              state.arrival_response_note = noteEl ? noteEl.value : '';
+            } else {
+              state.client_response_kind = response;
+              state.client_confirmed_at = new Date().toISOString();
+              state.client_response_note = noteEl ? noteEl.value : '';
+              if (atlEl) state.authority_to_leave = atlEl.checked;
+              showChangeForm = false;
+            }
+            render();
+          })
+          .catch(function (e) { showError(e.message || 'Could not save your response.'); });
+      }
+
+      fetch(apiBase + '?token=' + encodeURIComponent(token))
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Link not found'); return j; }); })
+        .then(function (j) { state = j; render(); })
+        .catch(function (e) { showError(e.message || 'Could not load delivery details.'); });
+    })();
+  </script>
+</body>
+</html>

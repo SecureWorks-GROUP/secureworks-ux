@@ -10,7 +10,7 @@ import { go } from '../lib/router.js';
 import { todayISO, addDays, mondayOf, fmtDay, fmtRelDay, tsToHM, tsToDate } from '../lib/dates.js';
 import { bookingsByDate, bookingState, jobTitle, jobAddress, mapsUrl } from '../lib/model.js';
 import { buildLines, lineHours } from '../lib/invoice.js';
-import { Page, Section, Sheet, Button, Field, Picks, Skel, LoadError, JobLine, StatusBadge, toast, openOverlay } from '../ui/kit.js';
+import { Page, Section, Sheet, Button, Badge, Field, Picks, Skel, LoadError, JobLine, StatusBadge, toast, openOverlay } from '../ui/kit.js';
 import { clockOn, openClockOff, openBreak, useElapsed, isForgottenClock } from './clock.js';
 import { NeedsOk, needsOk, bookingStatus, useBookingChanges, ChangesBanner, markOnTheWay, useMyDaysOff, useCrewWith, BookingItem, openBooking, openBookingJob } from './bookings.js';
 import { useGroups, useHours, GroupPrompts } from './pay.js';
@@ -75,6 +75,8 @@ export function Today() {
       <//>` : null}
 
       <${GroupPrompts} groupsData=${groups.data} bookings=${bookings} bookingsPending=${loading && !data} hoursList=${hoursList} />
+
+      ${user && (user.manager || Number(user.trade_tier) >= 2) ? html`<${SiteCheckQueue} />` : null}
 
       ${showNext ? html`<${Section} label=${fmtRelDay(next.date) === 'Tomorrow' ? 'Tomorrow' : 'Next booking'}>
         <div class="block card"><button type="button" class="item" onClick=${() => openBooking(next)}>
@@ -187,6 +189,23 @@ function ProblemSheet({ job, title, onClose }) {
     <div class="stack">
       <${Field} label="What is wrong?"><${Picks} value=${type} options=${PROBLEMS.map((p) => [p, p])} onChange=${setType} /><//>
       <${Field} label="Anything to add?"><textarea class="input" placeholder="What you can see, what you need" value=${detail} onInput=${(e) => setDetail(e.currentTarget.value)} /><//>
+    </div>
+  <//>`;
+}
+
+function SiteCheckQueue() {
+  const q = useQuery('sitechecks', () => api('trade_my_site_checks').catch(() => ({ jobs: [] })), { stale: 60_000 });
+  const list = (q.data && Array.isArray(q.data.jobs)) ? q.data.jobs : [];
+  if (!list.length) return null;
+  return html`<${Section} label=${`Pre-order site checks (${list.length})`}>
+    <div class="block card">
+      ${list.slice(0, 5).map((j) => html`<button type="button" class="item" key=${j.job_id} onClick=${() => go(`/job/${j.job_id}/site-check`)}>
+        <span class="main">
+          <b>${j.job_number || 'Job'}${j.client_name ? ' · ' + j.client_name : ''}</b>
+          <span class="sub">${j.address || 'Tap to verify materials & drop zone'}</span>
+        </span>
+        <span class="side"><${Badge} kind="hi">$${Number(j.fee_amount_ex || 100)}<//></span>
+      </button>`)}
     </div>
   <//>`;
 }

@@ -71,7 +71,8 @@ export function Review({ monday: mondayParam }) {
   useEffect(() => { if (live && !done.current) go('/pay/invoice/' + live.id, { replace: true }); }, [live && live.id]);
 
   const send = async () => {
-    if (problems.length || !est.count || w.foreign || moneyUnavailable) return;
+    const scList = Array.isArray(data && data.site_check_credits) ? data.site_check_credits : [];
+    if (problems.length || (!est.count && !scList.length) || w.foreign || moneyUnavailable) return;
     const selected = lines.filter((l) => l.kind === 'reimbursement');
     if (selected.length) {
       try {
@@ -131,6 +132,17 @@ export function Review({ monday: mondayParam }) {
   if (result) return html`<${Sent} res=${result} monday=${monday} workOrder=${lines.some((l) => !l.off && !l.ahead && l.kind === 'work_order')} />`;
 
   const on = lines.filter((l) => !l.off && !l.ahead && !l.unknown);
+  const siteCheckCredits = Array.isArray(data && data.site_check_credits) ? data.site_check_credits : [];
+  const siteCheckTotal = round2(siteCheckCredits.reduce((s, c) => s + Number(c.line_total_ex || 0), 0));
+  const sumBase = round2((est.base || 0) + siteCheckTotal);
+  const sumGross = round2((est.gross || 0) + siteCheckTotal);
+  const sumSuperPaid = Math.floor((Math.round(sumBase * 100) * 6 + 28) / 56) / 100;
+  const sumPaidToYou = round2(sumBase - sumSuperPaid);
+  const sumSuperHeld = round2(((est.superBase || 0) + siteCheckTotal) * 0.06);
+  const sumGst = gstOn ? round2(sumBase * 0.1) : 0;
+  const sumIntoBank = round2(sumPaidToYou + (est.reimb || 0) + sumGst - (est.takeOff || 0));
+  const sumPay = round2(sumGross - sumSuperHeld + sumGst - (est.takeOff || 0));
+  const hasAnyPayable = Boolean(est.count || siteCheckCredits.length);
   const of = (kind) => on.filter((l) => l.kind === kind);
   const sub = (list) => { const amounts = list.map(lineAmount); return amounts.some((a) => a == null) ? '' : cash(round2(amounts.reduce((s, a) => s + a, 0))); };
   const hourly = of('hours'); const wo = of('work_order'); const co = of('commission'); const other = of('other'); const off = of('deduction'); const reimbursements = of('reimbursement');
@@ -162,7 +174,7 @@ export function Review({ monday: mondayParam }) {
   return html`<${Page} title="Invoice" back="Timesheet" onBack=${() => (route.query && route.query.from === 'pay' ? go('/pay/week/' + monday, { replace: true }) : back('/pay/week/' + monday))} right=${html`<${StatusBadge} status=${sentBack ? 'sent_back' : 'draft'} />`} flush
     foot=${html`${w.foreign ? html`<p class="t-small">This week has lines from the old app. Remove them above to send.</p>`
         : problems.length ? html`<p class="t-small">${problems.length === 1 ? `${problems[0].title}: ${lineProblem(problems[0], ctx).toLowerCase()}` : `${problems.length} lines still need something`}</p>` : null}
-      <${Button} block class="big" busy=${sending} disabled=${!est.count || problems.length > 0 || w.foreign > 0 || moneyUnavailable} onClick=${send}>Send invoice<//>`}>
+      <${Button} block class="big" busy=${sending} disabled=${(!est.count && !siteCheckCredits.length) || problems.length > 0 || w.foreign > 0 || moneyUnavailable} onClick=${send}>Send invoice<//>`}>
     <div class="pay-who t-num">Pay week ${weekWords(monday)} · ${user.name}</div>
     ${moneyUnavailable ? html`<p class="block note-banner pay-gap" role="status">The pay figures could not be worked out right now. Your hours are saved. Try again in a minute.</p>` : null}
     ${sentBack ? html`<div class="block note-banner bad pay-gap"><span><span class="t-strong">The office sent this back.</span> ${sentBack.office_note || 'Check each line, fix what is wrong and send it again.'}</span></div>` : null}
@@ -170,7 +182,10 @@ export function Review({ monday: mondayParam }) {
       ${data && data.rate_resolved === false && !w.rateEditable ? html`<div class="block note-banner pay-gap"><span>No pay rate is set for you yet. Call the office to have it set before you send.</span></div>` : null}
       <${OldLinesNote} w=${w} />
       <div class="pay-rows">
-        ${!on.length ? html`<p class="pay-empty">Nothing to invoice yet. Add your times on the timesheet first.</p>` : null}
+        ${!on.length && !siteCheckCredits.length ? html`<p class="pay-empty">Nothing to invoice yet. Add your times on the timesheet first.</p>` : null}
+        ${siteCheckCredits.length ? html`<${PayGroup} label="Pre-order site checks" right=${cash(siteCheckTotal)}>
+          ${siteCheckCredits.map((sc) => html`<${PayLine} key=${sc.site_check_id} title=${sc.address || 'Pre-order site check'} number=${sc.job_number} detail=${`Site check · ${sc.work_date ? fmtDate(sc.work_date) : 'ready'} · added automatically`} amount=${cash(sc.line_total_ex)} />`)}
+        <//>` : null}
         ${hourly.length ? html`<${PayGroup} label=${`Hourly${hourlyHours ? ' · ' + hrs(hourlyHours) : ''}`} right=${sub(hourly)}>${hourly.map(line)}<//>` : null}
         ${wo.length ? html`<${PayGroup} label="Work order" right=${sub(wo)}>${wo.map(line)}<//>` : null}
         ${co.length ? html`<${PayGroup} label="Commission" right=${sub(co)}>${co.map(line)}<//>` : null}
@@ -180,21 +195,21 @@ export function Review({ monday: mondayParam }) {
         <button type="button" class="pay-add" onClick=${() => openAddOther({ monday, lines, addLine: w.addLine, reimbursementsOn: w.reimbursementsOn, userId: user.id })}>Add another item</button>
       </div>
 
-      ${est.count && !moneyUnavailable ? html`<div class="block card pay-sum pay-gap">
+      ${hasAnyPayable && !moneyUnavailable ? html`<div class="block card pay-sum pay-gap">
         ${inclusive ? html`
-          <div class="pay-sumrow"><span>Total (includes super)</span><span>${cash(est.base)}</span></div>
-          <div class="pay-sumrow"><span>Super on your pay</span><span>${cash(est.superPaid)}</span></div>
-          <div class="pay-sumrow total"><span>Your pay</span><span>${cash(est.paidToYou)}</span></div>
+          <div class="pay-sumrow"><span>Total (includes super)</span><span>${cash(sumBase)}</span></div>
+          <div class="pay-sumrow"><span>Super on your pay</span><span>${cash(sumSuperPaid)}</span></div>
+          <div class="pay-sumrow total"><span>Your pay</span><span>${cash(sumPaidToYou)}</span></div>
           ${est.reimb > 0 ? html`<div class="pay-sumrow"><span>Reimbursements</span><span>${cash(est.reimb)}</span></div>` : null}
-          ${gstOn ? html`<div class="pay-sumrow"><span>GST</span><span>${cash(est.gst)}</span></div>` : null}
+          ${gstOn ? html`<div class="pay-sumrow"><span>GST</span><span>${cash(sumGst)}</span></div>` : null}
           ${est.takeOff ? html`<div class="pay-sumrow"><span>Repayment</span><span>-${cash(est.takeOff)}</span></div>` : null}
-          ${est.intoBank !== est.paidToYou ? html`<div class="pay-sumrow"><span>Into your bank account</span><span>${cash(est.intoBank)}</span></div>` : null}
+          ${sumIntoBank !== sumPaidToYou ? html`<div class="pay-sumrow"><span>Into your bank account</span><span>${cash(sumIntoBank)}</span></div>` : null}
         ` : html`
-        <div class="pay-sumrow"><span>Gross earned${est.hours ? ` · ${hrs(est.hours)}` : ''}</span><span>${cash(est.gross)}</span></div>
-        <div class="pay-sumrow"><span>Super on your pay, 6% of ${cash(est.superBase)}</span><span>-${cash(est.superHeld)}</span></div>
-        ${gstOn ? html`<div class="pay-sumrow"><span>GST</span><span>${cash(est.gst)}</span></div>` : null}
+        <div class="pay-sumrow"><span>Gross earned${est.hours ? ` · ${hrs(est.hours)}` : ''}</span><span>${cash(sumGross)}</span></div>
+        <div class="pay-sumrow"><span>Super on your pay, 6% of ${cash(round2((est.superBase || 0) + siteCheckTotal))}</span><span>-${cash(sumSuperHeld)}</span></div>
+        ${gstOn ? html`<div class="pay-sumrow"><span>GST</span><span>${cash(sumGst)}</span></div>` : null}
         ${deduction && deduction.amount ? html`<div class="pay-sumrow"><span>${deduction.label || 'Weekly repayment'}</span><span>${est.takeOff ? '-' + cash(est.takeOff) : 'Not taken'}</span></div>` : null}
-        <div class="pay-sumrow total"><span>You are paid, about</span><span>${cash(est.pay)}</span></div>`}
+        <div class="pay-sumrow total"><span>You are paid, about</span><span>${cash(sumPay)}</span></div>`}
       </div>
       <p class="block t-small pay-note">An estimate. The office system works out the exact figures when you send.${inclusive ? '' : ' The company pays another 6% super on top.'}</p>` : null}
 

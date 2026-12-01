@@ -922,6 +922,9 @@ p.dpc-deliv-sub { font-size: 13px; color: var(--mute); }
 .dpc .dpc-need-follow { --nc: #9A6200; }
 .dpc .dpc-need-risk { --nc: #b3261e; }
 .dpc .dpc-need-emails { --nc: #6b4fa0; }
+.dpc .dpc-need-site_check { --nc: #C57600; }
+.dpc .dpc-need-client_drop { --nc: #2c5d86; }
+.dpc .dpc-need-overdue { --nc: #b3261e; }
 /* .dpc-job > span is display:block, so the tag row names its own display. */
 .dpc-job > .dpc-needs-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .dpc-need { max-width: 100%; padding: 1px 7px; border-radius: 4px; background: var(--nc); color: #fff; font-size: 11.5px; font-weight: 600; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -955,3 +958,155 @@ p.dpc-deliv-sub { font-size: 13px; color: var(--mute); }
 .dpc-v2-filedrag .dpc-v2-drop { border-color: var(--steel-2); color: var(--steel-2); }
 .dpc-v2-filedrag [data-dpc-v2-box].dpc-v2-over .dpc-v2-drop { border-color: var(--signal); color: var(--signal); background: #fff; }
 .dpc .dpc-v2-kind { display: inline-block; padding: 1px 6px; border-radius: 4px; background: var(--steel-2); color: #fff; font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+
+
+/* Pre-Order Site Check, Delivery Plan & 4-Step Supplier Follow-Up Bar */
+.dpc-dloop {
+  background: #ffffff;
+  border: 1px solid #dde4ec;
+  border-radius: 14px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+.dpc-dloop-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.dpc-dloop-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.dpc-dloop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dpc-dloop-notes {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  margin-bottom: 10px;
+  display: grid;
+  gap: 4px;
+}
+.dpc-dloop-clientnote {
+  background: #fffbeb;
+  border-color: #fde68a;
+  color: #92400e;
+}
+.dpc-dloop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px 12px;
+}
+.dpc-dloop-grid > label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+.dpc-dloop-grid input[type="text"],
+.dpc-dloop-grid input[type="tel"],
+.dpc-dloop-grid input[type="email"],
+.dpc-dloop-grid select {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 13px;
+  color: #1e293b;
+  background: #fff;
+}
+.dpc-dloop-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid #edf2f7;
+}
+.dpc-dloop-atl {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+  cursor: pointer;
+}
+.dpc-fubar {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #e2e8f0;
+  display: grid;
+  gap: 8px;
+}
+.dpc-fusteps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dpc-fustep {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #64748b;
+  border: 1px solid #e2e8f0;
+}
+.dpc-fustep.ok {
+  background: #ecfdf5;
+  color: #15803d;
+  border-color: #bbf7d0;
+}
+.dpc-fustep.hi {
+  background: #fff7ed;
+  color: #c2410c;
+  border-color: #fed7aa;
+}
+.dpc-fustep.bad {
+  background: #fef2f2;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+.dpc-fuacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dpc-btn-xs {
+  padding: 5px 10px;
+  font-size: 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dpc-btn-xs:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+.dpc-btn-ok {
+  background: #15803d;
+  border-color: #15803d;
+  color: #ffffff;
+}
+.dpc-btn-ok:hover {
+  background: #166534;
+  border-color: #166534;
+}

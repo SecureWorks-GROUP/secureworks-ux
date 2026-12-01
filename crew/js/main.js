@@ -36,7 +36,8 @@ const lazy = {
   details: () => import('./screens/details.js').then((m) => m.Details),
   availability: () => import('./screens/availability.js').then((m) => m.Availability),
   board: () => import('./screens/board.js').then((m) => m.Board),
-  charges: () => import('./screens/charges.js').then((m) => m.Charges)
+  charges: () => import('./screens/charges.js').then((m) => m.Charges),
+  sitecheck: () => import('./screens/sitecheck.js').then((m) => m.SiteCheck)
 };
 const loaded = {};
 function Lazy({ name, ...props }) {
@@ -71,6 +72,7 @@ function pick(route) {
     if (c === 'report') return html`<${Lazy} key=${route.key} name="report" jobId=${b} />`;
     if (c === 'roof') return html`<${Lazy} key=${route.key} name="roof" jobId=${b} />`;
     if (c === 'service') return html`<${Lazy} key=${route.key} name="service" jobId=${b} />`;
+    if (c === 'site-check') return html`<${Lazy} key=${route.key} name="sitecheck" jobId=${b} />`;
     return html`<${Job} key=${'job:' + b} jobId=${b} tab=${route.query.tab} />`;
   }
   if (a === 'pay') {
@@ -95,7 +97,7 @@ function pick(route) {
   return html`<${Today} key="today" />`;
 }
 // Screens that take the whole phone: one job to finish, no tabs underneath.
-const FOCUS = ['finish', 'report', 'roof', 'service', 'receipt', 'group'];
+const FOCUS = ['finish', 'report', 'roof', 'service', 'receipt', 'group', 'site-check'];
 const TAB_OF = { today: 'today', schedule: 'schedule', team: 'schedule', jobs: 'jobs', job: 'jobs', board: 'jobs', pay: 'pay', profile: 'profile', me: 'profile' };
 
 function Nav({ route }) {

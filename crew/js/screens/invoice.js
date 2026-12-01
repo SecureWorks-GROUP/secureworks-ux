@@ -11,7 +11,7 @@ import { PayRows, PayGroup, PayLine, InvoiceBadge, superNote, whenWords, weekWor
 import { heldWords, heldState, isHeldInvoice, isFollowOn, heldCounts } from '../lib/held.js';
 
 const LINE_KIND = {
-  reimbursement: 'Reimbursement (receipt)', travel: 'Travel', materials: 'Materials', equipment: 'Equipment', commission: 'Commission', 'work order': 'Work order', work_order: 'Work order',
+  reimbursement: 'Reimbursement (receipt)', pre_order_site_check: 'Pre-order site check', travel: 'Travel', materials: 'Materials', equipment: 'Equipment', commission: 'Commission', 'work order': 'Work order', work_order: 'Work order',
   'group share': 'Your share', group_share: 'Your share', crew_work_order_deduction: 'Crew paid separately', labour_deduction: 'Crew labour paid separately',
   'final payout deduction': 'Adjustment', final_payout_deduction: 'Adjustment', deduction: 'Adjustment', lump_sum: 'Adjustment', adjustment: 'Adjustment', other: 'Other'
 };

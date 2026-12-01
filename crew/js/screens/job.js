@@ -266,6 +266,8 @@ function Overview({ jobId, job, data, vertical, user, crew, myRows, onJob, viewO
         <${KV} k="Crew" v=${crewWords || 'Nobody yet'} onClick=${() => openCrew(jobId)} />
         ${siteNotes ? (siteNotes.length > 34 ? html`<div class="jr-stack"><span class="k">Site notes</span><span class="v">${siteNotes}</span></div>` : html`<${KV} k="Site notes" v=${siteNotes} />`) : null}
         ${(data.purchaseOrders || []).length ? html`<${KV} k="Materials" v=${`${data.purchaseOrders.length} ${data.purchaseOrders.length === 1 ? 'order' : 'orders'} · ${data.purchaseOrders.map((p) => { const when = p.confirmed_delivery_date || p.delivery_date; const mode = p.fulfilment === 'pickup' ? 'Pickup' : 'Delivery'; return `${p.supplier_name || p.contact_name || 'Supplier'}${when ? ' (' + mode + ' ' + fmtDate(when) + ')' : p.fulfilment === 'pickup' ? ' (Pickup)' : ''}`; }).slice(0, 2).join(', ')}`} onClick=${() => (onOpenTab ? onOpenTab('files') : go(`/job/${jobId}?tab=files`, { replace: true }))} />` : null}
+        ${data.delivery_plan && (data.delivery_plan.drop_zone || data.delivery_plan.drop_zone_note) ? html`<${KV} k="Drop zone" v=${[String(data.delivery_plan.drop_zone || '').replace(/_/g, ' '), data.delivery_plan.drop_zone_note].filter(Boolean).join(' - ')} onClick=${() => (onOpenTab ? onOpenTab('files') : go(`/job/${jobId}?tab=files`, { replace: true }))} />` : null}
+        ${(user && (user.manager || Number(user.trade_tier) >= 2)) && (job.status === 'order_materials' || (data.site_check && data.site_check.status !== 'waived')) ? html`<${KV} k="Site check" v=${data.site_check && data.site_check.status === 'passed' ? 'Approved · ready for Dispatch' : data.site_check && data.site_check.status === 'variation_needed' ? 'Variation needed' : 'Pending · tap to complete ($100)'} onClick=${() => go(`/job/${jobId}/site-check`)} />` : null}
         ${reportJob
           ? html`<${KV} k=${reportLabel} v=${reportWords} onClick=${viewOnly ? null : () => go(`/job/${jobId}/report`)} />`
           : html`<${KV} k="Sign-off" v=${signoffWords} onClick=${canSignOff ? () => go(`/job/${jobId}/finish`) : null} />`}
@@ -558,8 +560,25 @@ function NotesTab({ jobId, job, notes, pending, user, viewOnly }) {
 // --------------------------------------------------------------- files ----
 function FilesTab({ jobId, data, docs, user, viewOnly }) {
   const pos = data.purchaseOrders || [];
+  const plan = data.delivery_plan || null;
   const receipts = (data.media || []).filter((m) => m.phase === 'receipt');
   const [busyPo, setBusyPo] = useState(null);
+  const [busySite, setBusySite] = useState(null);
+  const confirmOnSite = async (po, issue) => {
+    if (!po.box_id) return;
+    let note = '';
+    if (issue) {
+      note = window.prompt('What is missing or damaged?') || '';
+      if (!note.trim()) return;
+    }
+    setBusySite(po.id);
+    try {
+      await api('trade_confirm_materials_on_site', null, { job_id: jobId, box_id: po.box_id, issue, note: note.trim() || null });
+      toast(issue ? 'Flagged to Dispatch so the office can chase the supplier.' : 'Confirmed on site.', { kind: issue ? 'warn' : 'ok' });
+      invalidate('job:' + jobId);
+    } catch (err) { toast(friendly(err), { kind: 'bad' }); }
+    setBusySite(null);
+  };
   const addReceipt = async (po) => {
     const files = await pickPhotos({ multiple: false, camera: true });
     if (!files.length) return;
@@ -572,15 +591,25 @@ function FilesTab({ jobId, data, docs, user, viewOnly }) {
     setBusyPo(null);
   };
   return html`
+    ${plan && (plan.drop_zone || plan.drop_zone_note || plan.access_notes) ? html`<${Section} label="Drop zone & access"><div class="block card pad stack tight">
+      ${(plan.drop_zone || plan.drop_zone_note) ? html`<div class="t-strong">${[String(plan.drop_zone || '').replace(/_/g, ' '), plan.drop_zone_note].filter(Boolean).join(' - ')}</div>` : null}
+      ${plan.access_notes ? html`<p class="t-small">${plan.access_notes}</p>` : null}
+      ${plan.client_response_kind === 'approved' ? html`<div><${Badge} kind="ok">Client confirmed drop spot<//></div>` : null}
+    </div><//>` : null}
     ${pos.length ? html`<${Section} label="Materials"><div class="block stack tight">
       ${pos.map((po) => { const approved = ['authorised', 'billed', 'sent', 'confirmed', 'delivered', 'submitted'].includes(String(po.status).toLowerCase()); const mine = receipts.filter((r) => r.po_id === po.id); const when = po.confirmed_delivery_date || po.delivery_date;
         return html`<div class="card jr-po" key=${po.id}>
           <div class="jr-pohead"><span><b class="t-strong">${po.supplier_name || po.contact_name || 'Supplier'}</b><span class="t-small t-num" style="display:block">${po.po_number || ''}</span></span>
-            ${!approved ? html`<${Badge} kind="warn">Not approved yet<//>` : po.fulfilment === 'pickup' ? html`<${Badge} kind="ok">${when ? 'Pickup ' + fmtDate(when) : 'Pick up'}<//>` : when ? html`<${Badge} kind="ok">Delivery ${fmtDate(when)}<//>` : html`<${Badge}>Pick up<//>`}</div>
+            ${po.on_site_issue_flag ? html`<${Badge} kind="bad">Issue flagged<//>` : po.on_site_confirmed_at ? html`<${Badge} kind="ok">On site<//>` : !approved ? html`<${Badge} kind="warn">Not approved yet<//>` : po.fulfilment === 'pickup' ? html`<${Badge} kind="ok">${when ? 'Pickup ' + fmtDate(when) : 'Pick up'}<//>` : when ? html`<${Badge} kind="ok">Delivery ${fmtDate(when)}<//>` : html`<${Badge}>Pick up<//>`}</div>
+          ${po.on_site_issue_flag && po.on_site_issue_note ? html`<p class="t-small" style="color:var(--bad);font-weight:700">Issue: ${po.on_site_issue_note}</p>` : null}
           ${(po.line_items || []).length ? html`<ul>${po.line_items.map((li) => html`<li>${li.quantity || li.Quantity ? (li.quantity || li.Quantity) + ' x ' : ''}${noPrices(li.description || li.Description || '', user.seesMoney)}</li>`)}</ul>` : null}
           ${!approved ? html`<p class="t-small">Do not buy against this order until the office approves it.</p>` : null}
           ${mine.length ? html`<${PhotoGrid} four photos=${mine.map((m) => ({ ...m, url: m.storage_url, thumb: m.thumbnail_url || m.storage_url }))} />` : null}
-          ${approved && !viewOnly ? html`<${Button} kind="line" busy=${busyPo === po.id} onClick=${() => addReceipt(po)}>Add receipt photo<//>` : null}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+            ${po.box_id && !viewOnly && !po.on_site_confirmed_at ? html`<${Button} kind="ok" busy=${busySite === po.id} onClick=${() => confirmOnSite(po, false)}>All on site<//>` : null}
+            ${po.box_id && !viewOnly ? html`<${Button} kind="line" busy=${busySite === po.id} onClick=${() => confirmOnSite(po, true)}>Missing / damaged<//>` : null}
+            ${approved && !viewOnly ? html`<${Button} kind="line" busy=${busyPo === po.id} onClick=${() => addReceipt(po)}>Add receipt photo<//>` : null}
+          </div>
         </div>`; })}
     </div><//>` : null}
     ${docs.length ? html`<${Section} label="Documents"><div class="block card">

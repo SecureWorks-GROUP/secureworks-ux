@@ -8,7 +8,7 @@ import { useJob, jobStub, bookMyself, unbookMyself, noteBody, optimisticNote, us
 import { go, back } from '../lib/router.js';
 import { todayISO, addDays, mondayOf, fmtDay, fmtDow, fmtDom, fmtDate, fmtTs, fmtRelDay } from '../lib/dates.js';
 import {
-  verticalOf, isReportJob, jobTitle, jobAddress, mapsUrl, jobStageKey, jobIsClosed, jobNotOpenYet, tradeNotes, noteText, noteAuthor, splitMedia, PHASES, noPrices, VERTICAL_LABEL
+  verticalOf, isReportJob, jobTitle, jobAddress, mapsUrl, securescanUrl, jobStageKey, jobIsClosed, jobNotOpenYet, tradeNotes, noteText, noteAuthor, splitMedia, PHASES, noPrices, VERTICAL_LABEL
 } from '../lib/model.js';
 import { queueWrite, outboxItems, onOutbox } from '../lib/outbox.js';
 import { uploadPhoto, pickPhotos } from '../lib/upload.js';
@@ -108,6 +108,7 @@ export function Job({ jobId, tab: tabParam }) {
       </div>
       <div class="jr-acts">
         <a class="jr-act" href=${mapsUrl(job)} target="_blank" rel="noopener" onClick=${() => { const r = myRows.find((x) => x.date === today); if (r) markOnTheWay({ ...r, jobId, job }); }}>Navigate</a>
+        ${vertical === 'restoration' && !viewOnly && job.id ? html`<a class="jr-act" data-open-securescan href=${securescanUrl(job)}>SecureScan</a>` : null}
         ${phone ? html`<a class="jr-act" href=${'tel:' + phone}>Call</a>` : null}
         ${canText ? html`<button type="button" class="jr-act" onClick=${() => openText(job)}>Message</button>`
           : phone ? html`<a class="jr-act" data-job-text href=${'sms:' + phone}>Text</a>` : null}

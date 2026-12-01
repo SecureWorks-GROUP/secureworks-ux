@@ -148,7 +148,8 @@ async function sha256(blob) {
 const mine = (list, user) => (list || []).filter((e) => e.submitted_by === user.id);
 
 // ------------------------------------------------------------ add a receipt
-export function Receipt({ jobId, poId }) {
+export function Receipt({ jobId, poId, defaultPay }) {
+  const initPaid = PAID_WITH.some(([k]) => k === defaultPay) ? defaultPay : null;
   const user = useStore((s) => s.user);
   const online = useStore((s) => s.online);
   const myBookings = useMyBookings();
@@ -258,7 +259,7 @@ export function Receipt({ jobId, poId }) {
         date: isISODate(x.receipt_date || '') && x.receipt_date.slice(0, 10) <= today ? x.receipt_date.slice(0, 10) : '',
         total: parsedTotal != null && parsedTotal > 0 ? String(x.total_amount) : '',
         gst: num(x.gst_amount) != null ? String(x.gst_amount) : '',
-        paid: null,
+        paid: initPaid,
         what: null
       });
       invalidate('expenses');
@@ -469,7 +470,7 @@ export function Receipt({ jobId, poId }) {
     foot=${idle ? html`<${Button} block class="big" onClick=${() => take(true)}>Take a photo of the receipt<//>`
       : problem && !sending ? html`<${Button} block class="big" onClick=${() => send(photo, reason)}>Try again<//>
           ${photo && !unsure.current ? html`<${Button} kind="line" block onClick=${() => take(true)}>Take the photo again<//>` : null}` : null}>
-    <p class="block pay-intro">${propJob && propJob.id && jobTitle(propJob) !== 'Job' ? `For ${jobTitle(propJob)}. ` : ''}Bought something for work? Take a photo of the receipt and we read it for you. Get the whole receipt in, flat and in good light.</p>
+    <p class="block pay-intro">${propJob && propJob.id && jobTitle(propJob) !== 'Job' ? `For ${jobTitle(propJob)}. ` : ''}${initPaid === 'personal_card' ? 'Paid on your own card? Snap the receipt — we read it for you, send a Xero draft to Finance, and text Esther to pay you back quickly.' : 'Bought something for work? Take a photo of the receipt and we read it for you. Get the whole receipt in, flat and in good light.'}</p>
 
     <div class="block pay-gap pay-stackgap">
       ${photo ? html`<div class=${cx('pay-shot', sending && 'busy')}><img src=${photo.preview} alt="Your receipt" />
@@ -544,23 +545,45 @@ function FindJobSheet({ user, ownJobIds, ownJobs, onPick, onClose }) {
 }
 
 // ------------------------------------------------------ receipts I have sent
-export function Receipts() {
+export function Receipts({ initialTab } = {}) {
   const user = useStore((s) => s.user);
   const q = useExpenses();
   const reimbOn = reimbursementSwitchOn(q.data);
+  const init = initialTab === 'reimbursements' || initialTab === 'company' ? initialTab : 'all';
+  const [tab, setTab] = useState(init);
   const bad = (q.error && (!q.data || !q.error.offline)) || (q.data && !Array.isArray(q.data.expenses));
   const rows = mine(q.data && q.data.expenses, user).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  const isReimb = (e) => String(e.payment_method || '').toLowerCase() === 'personal_card';
+  const reimbRows = rows.filter(isReimb);
+  const companyRows = rows.filter((e) => !isReimb(e));
+  const shown = tab === 'reimbursements' ? reimbRows : tab === 'company' ? companyRows : rows;
   const open = (e) => openOverlay((close) => html`<${ReceiptSheet} expense=${e} reimbOn=${reimbOn} onClose=${close} />`);
   return html`<${Page} title="Expenses" back="Pay" onBack=${() => back('/pay')}
-    foot=${html`<${Button} block class="big" onClick=${() => go('/pay/receipt')}>Add a receipt<//>`}>
-    <p class="block t-small pay-intro">Receipts you have sent, newest first. Each one is its own record.${reimbOn ? '' : ' What you paid for yourself is paid back separately, not on your invoice.'}</p>
+    foot=${html`<${Button} block class="big" onClick=${() => go(tab === 'reimbursements' ? '/pay/receipt?pay=personal_card' : tab === 'company' ? '/pay/receipt?pay=company_card' : '/pay/receipt')}>Add a receipt<//>`}>
+    <p class="block t-small pay-intro">Receipts you have sent, newest first. Personal reimbursements are paid back separately through Finance, not held up on your weekly invoice.</p>
+    ${rows.length ? html`
+      <div class="pay-hub-seg pay-gap" role="group" aria-label="Filter receipts">
+        <button type="button" aria-pressed=${String(tab === 'all')} onClick=${() => setTab('all')}>All</button>
+        <button type="button" aria-pressed=${String(tab === 'reimbursements')} onClick=${() => setTab('reimbursements')}>
+          <span>Reimbursements</span>${reimbRows.length ? html`<span class="pay-pill-n">${reimbRows.length}</span>` : null}
+        </button>
+        <button type="button" aria-pressed=${String(tab === 'company')} onClick=${() => setTab('company')}>Company</button>
+      </div>
+    ` : null}
     ${q.loading ? html`<${SkelRows} n=${4} />` : bad ? html`<${LoadError} error=${q.error || new Error('Could not load your receipts.')} onRetry=${q.refetch} what="your receipts" />`
-      : !rows.length ? html`<${Empty} title="No receipts yet">When you buy something for work, take a photo of the receipt here and the office takes it from there.<//>`
-      : html`<div class="block card pay-gap">${rows.map((e) => { const [status, words] = statusOf(e); return html`<button type="button" class="item pay-inv" key=${e.id} onClick=${() => open(e)}>
-          <span class="main"><b>${e.vendor_name || 'Receipt'}</b>
-            <span class="sub t-num">${[e.receipt_date ? fmtDate(e.receipt_date.slice(0, 10)) : e.created_at ? fmtDate(tsToDate(e.created_at)) : '', words].filter(Boolean).join(' · ')}</span>
-            ${e.jobs ? html`<${JobLine} job=${e.jobs}>${e.jobs.site_suburb || e.jobs.client_name || ''}<//>` : html`<span class="sub">${STOCK_LABEL[e.stock_division] || 'No job'}</span>`}</span>
-          <span class="side"><span class="pay-figure">${num(e.total_amount) != null ? cash(e.total_amount) : 'Not read'}</span><${StatusBadge} status=${status} /></span></button>`; })}</div>`}
+      : !shown.length ? html`<${Empty} title=${tab === 'reimbursements' ? 'No reimbursements yet' : tab === 'company' ? 'No company receipts yet' : 'No receipts yet'}>${tab === 'reimbursements' ? 'Paid for materials or parts yourself? Snap the receipt and we send a Xero draft straight to Finance & Esther.' : 'When you buy something for work, take a photo of the receipt here and the office takes it from there.'}<//>`
+      : html`<div class="block card pay-gap">${shown.map((e) => {
+          const [status, words] = statusOf(e);
+          const personal = isReimb(e);
+          return html`<button type="button" class="item pay-inv" key=${e.id} onClick=${() => open(e)}>
+            <span class="main"><b>${e.vendor_name || 'Receipt'}</b>
+              <span class="pay-detail">
+                <span class=${'pay-kind-pill' + (personal ? ' group' : '')}>${personal ? 'Reimbursement' : 'Company'}</span>
+                <span class="t-num">${[e.receipt_date ? fmtDate(e.receipt_date.slice(0, 10)) : e.created_at ? fmtDate(tsToDate(e.created_at)) : '', words].filter(Boolean).join(' · ')}</span>
+              </span>
+              ${e.jobs ? html`<${JobLine} job=${e.jobs}>${e.jobs.site_suburb || e.jobs.client_name || ''}<//>` : html`<span class="sub">${STOCK_LABEL[e.stock_division] || 'No job'}</span>`}</span>
+            <span class="side"><span class="pay-figure">${num(e.total_amount) != null ? cash(e.total_amount) : 'Not read'}</span><${StatusBadge} status=${status} /></span></button>`;
+        })}</div>`}
   <//>`;
 }
 
@@ -571,7 +594,8 @@ function ReceiptSheet({ expense: e, reimbOn = false, onClose }) {
   const next = status === 'queried' ? 'The office needs something from you before they can approve it. Give them a call.'
     : status === 'rejected' ? 'The office did not accept this one. Call them if you think that is wrong.'
     : status === 'pending_extraction' ? 'We are still reading the photo. Nothing for you to do.'
-    : status === 'approved' || status === 'pushed_to_xero' ? (e.payment_method === 'personal_card' && !reimbOn ? 'Approved. The office pays you back outside this app, so ask them if it has not come through.' : 'Approved. Nothing more for you to do.')
+    : e.payment_method === 'personal_card' && e.xero_bill_id ? 'Sent straight to Finance as a Xero draft bill with your receipt attached, and Esther has been texted to pay you back quickly.'
+    : status === 'approved' || status === 'pushed_to_xero' ? (e.payment_method === 'personal_card' && !reimbOn ? 'Approved. Finance pays you back separately from your weekly invoice.' : 'Approved. Nothing more for you to do.')
     : `${who(e.routed_to)} is checking it. Nothing for you to do.`;
   return html`<${Sheet} title=${e.vendor_name || 'Receipt'} sub=${e.created_at ? 'Sent ' + fmtDate(tsToDate(e.created_at)) : ''} onClose=${onClose}>
     <div class="stack">

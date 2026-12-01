@@ -1,6 +1,7 @@
-// Pay: this pay week in two steps (timesheet, then the invoice made from it),
-// the latest invoices, and the records behind them.
-import { html, useMemo, useState } from '../lib/h.js';
+// Pay: the trade's complete money hub — this pay week (timesheet + invoice),
+// group work orders, fast reimbursements & company receipts, recent invoices,
+// and an earnings, super & GST cockpit linking into pay over time.
+import { html, cx, useMemo, useState } from '../lib/h.js';
 import { api } from '../lib/api.js';
 import { useQuery, useStore, local } from '../lib/store.js';
 import { go } from '../lib/router.js';
@@ -8,7 +9,8 @@ import { todayISO, mondayOf, addDays, fmtWeek, fmtDate, fmtMonth, tsToDate } fro
 import { invoiceForWeek, sentBackForWeek, invoicePays, buildLines, isLiveInvoice, groupRouteJobs } from '../lib/invoice.js';
 import { useMyBookings } from '../lib/data.js';
 import { bookingState } from '../lib/model.js';
-import { Page, Section, KV, StatusBadge, Badge, JobLine, Button, Sheet, SkelRows, LoadError, openOverlay } from '../ui/kit.js';
+import { Icon } from '../ui/icons.js';
+import { Page, Section, StatusBadge, Badge, JobLine, Button, Sheet, SkelRows, LoadError, openOverlay } from '../ui/kit.js';
 import { cash, hrs, num, plural, sheetRows, sheetSummary, groupDays, InvoiceBadge } from '../ui/paybits.js';
 import { useCharges, needsCheck } from './charges.js';
 import { HeldOnPay } from '../ui/held.js';
@@ -77,11 +79,31 @@ export function Pay() {
   const lastOwing = !lastInv && lastCount > 0;
   const groupList = (groups.data && groups.data.enabled === true && Array.isArray(groups.data.groups) && groups.data.groups) || [];
   const bookingsPending = bookingsLoading && !bookingsData;
-  const sentRows = list.filter((i) => isLiveInvoice(i) || String(i.status) === 'ops-reject').slice(0, 3);
+  const sentRows = useMemo(() => pickRecentInvoices(list), [list]);
   const toCheck = ((charges.data && charges.data.charges) || []).filter(needsCheck).length;
-  const waiting = ((expenses.data && expenses.data.expenses) || []).filter((e) => e.submitted_by === user.id && ['pending', 'pending_extraction', 'queried'].includes(String(e.status || '').toLowerCase())).length;
+  const expSummary = useMemo(() => summarizeExpenses(expenses.data && expenses.data.expenses, user && user.id), [expenses.data, user && user.id]);
   const openWos = ((wos.data && wos.data.work_orders) || []).filter((w) => w.already_invoiced !== true).length;
-  const month = money.data && money.data.month;
+
+  const moneyData = money.data || null;
+  const hasMoney = Boolean(moneyData && moneyData.fytd);
+  const fy = (moneyData && moneyData.fytd) || {};
+  const month = (moneyData && moneyData.month) || null;
+  const profile = (moneyData && moneyData.profile) || {};
+  const gstReg = profile.gst_registered === true;
+  const fyLabel = (moneyData && moneyData.fy_label) || 'This financial year';
+  const monthShort = month && /^\d{4}-\d{2}$/.test(month.month || '') ? fmtMonth(month.month + '-01').split(' ')[0] : 'This month';
+  const sparkMonths = useMemo(() => {
+    const raw = (moneyData && Array.isArray(moneyData.months) ? moneyData.months : []).slice(0, 6).reverse();
+    const peak = raw.reduce((m, r) => Math.max(m, num(r.gross_earned) || 0), 0);
+    return raw.map((r, i) => ({
+      key: r.month || String(i),
+      label: shortMonthLabel(r.month, r.label),
+      amount: num(r.gross_earned) || 0,
+      pct: peak > 0 ? Math.max(10, Math.round(((num(r.gross_earned) || 0) / peak) * 100)) : 0,
+      latest: i === raw.length - 1
+    }));
+  }, [moneyData]);
+
   const h = hours.data;
   const rate = h && h.rate_resolved !== false && Number(h.rate) > 0 ? Number(h.rate) : 0;
   const basis = user.perMetre ? 'Paid by work order' : rate ? `Hourly · ${cash(rate)}/h` : '';
@@ -95,11 +117,9 @@ export function Pay() {
   const toDo = promptItems.length;
   const [hubTab, setHubTab] = useState('all');
   const groupsOn = Boolean(groups.data && groups.data.enabled === true && groupList.length > 0);
-  const claimableGroup = groupList.find((g) => !g.submitted && g.awaiting === 'frozen' && num(g.my_share) > 0) || null;
-  const primaryGroup = (promptItems[0] && promptItems[0].group) || claimableGroup || groupList[0] || null;
   const openGroupCount = groupList.filter((g) => !g.submitted).length;
   const showWeekly = !groupsOn || hubTab === 'all' || hubTab === 'weekly';
-  const showGroups = groupsOn && (hubTab === 'all' || hubTab === 'groups');
+  const hasJobsHub = groupList.length > 0 || user.perMetre || (user.manager && toCheck > 0);
 
   return html`<${Page} root title="Pay" right=${basis ? html`<span class="t-num">${basis}</span>` : null}>
     ${groupsOn ? html`
@@ -149,7 +169,7 @@ export function Pay() {
         </button>
         <button type="button" class="pay-step" onClick=${() => (thisInv ? go('/pay/invoice/' + thisInv.id) : go('/pay/week/' + monday + '/invoice?from=pay'))}>
           <span class=${'pay-stepno ' + (thisInv ? 'done' : ready ? 'now' : '')}>2</span>
-          <span class="main"><b>Invoice</b><span class="sub t-num">${thisInv ? thisInv.invoice_number || 'Sent' : 'Hourly work & receipts'}</span></span>
+          <span class="main"><b>Invoice</b><span class="sub t-num">${thisInv ? thisInv.invoice_number || 'Sent' : user.perMetre ? 'Work orders & weekly pay' : 'Hourly & work order pay'}</span></span>
           ${thisInv ? html`<${InvoiceBadge} inv=${thisInv} />` : html`<${StatusBadge} status=${thisBack ? 'sent_back' : 'not_sent'} />`}
         </button>
       </div>
@@ -162,23 +182,243 @@ export function Pay() {
 
     ${showWeekly ? html`<${HeldOnPay} userId=${user && user.id} />` : null}
 
+    ${hasJobsHub ? html`<${Section} label="Jobs & crew pay">
+      <div class="block card pay-hubcard">
+        ${groupList.length ? html`<button type="button" class="kvrow pay-hubrow" onClick=${openGroups}>
+          <span class="pay-hubico orange"><${Icon} name="users" size=${18} /></span>
+          <span class="pay-hubbody">
+            <b>Group work orders</b>
+            <span>Shared crew jobs · split by hours</span>
+          </span>
+          <span class="pay-hubside">
+            <${Badge} kind=${toDo ? 'warn' : ''}>${toDo ? `${toDo} to do` : `${groupList.length} open`}<//>
+            <${Icon} name="right" size=${16} class="pay-dchev" />
+          </span>
+        </button>` : null}
+        ${user.perMetre ? html`<button type="button" class="kvrow pay-hubrow" onClick=${() => go('/pay/work-orders')}>
+          <span class="pay-hubico slate"><${Icon} name="tools" size=${18} /></span>
+          <span class="pay-hubbody">
+            <b>Work orders</b>
+            <span>Fixed & per-metre job rates</span>
+          </span>
+          <span class="pay-hubside">
+            ${wos.data ? html`<${Badge} kind=${openWos ? 'ok' : ''}>${openWos} open<//>` : null}
+            <${Icon} name="right" size=${16} class="pay-dchev" />
+          </span>
+        </button>` : null}
+        ${user.manager && toCheck ? html`<button type="button" class="kvrow pay-hubrow" onClick=${() => go('/pay/charges')}>
+          <span class="pay-hubico warn"><${Icon} name="clock" size=${18} /></span>
+          <span class="pay-hubbody">
+            <b>Crew hours to check</b>
+            <span>Sign off crew time on your jobs</span>
+          </span>
+          <span class="pay-hubside">
+            <${Badge} kind="warn">${toCheck} to check<//>
+            <${Icon} name="right" size=${16} class="pay-dchev" />
+          </span>
+        </button>` : null}
+      </div>
+    <//>` : null}
+
+    ${showWeekly ? html`<${Section} label="Reimbursements & expenses" right=${html`<button type="button" class="link tap" onClick=${() => go('/pay/receipts')}>All receipts</button>`}>
+      <div class="block card pay-expcard">
+        <div class="pay-expsplit">
+          <button type="button" class=${cx('pay-exptile', 'reimb', expSummary.queriedCount > 0 && 'bad', expSummary.inProgressCount > 0 && 'active')} onClick=${() => go('/pay/receipts?tab=reimbursements')}>
+            <span class="pay-exptile-k">Owed back to me</span>
+            <b class="pay-exptile-v t-num">${expenses.loading && !expenses.data ? '—' : cash(expSummary.inProgressCount > 0 ? expSummary.inProgressTotal : expSummary.personalTotal)}</b>
+            <span class=${cx('pay-exptile-sub', expSummary.queriedCount > 0 && 't-bad')}>
+              ${expSummary.queriedCount > 0 ? `${plural(expSummary.queriedCount, 'claim')} needs reply`
+                : expSummary.inProgressCount > 0 ? `${plural(expSummary.inProgressCount, 'claim')} with Finance`
+                : expSummary.personalCount > 0 ? `${plural(expSummary.personalCount, 'claim')} logged`
+                : 'Fast Xero payback'}
+            </span>
+          </button>
+          <button type="button" class="pay-exptile comp" onClick=${() => go('/pay/receipts?tab=company')}>
+            <span class="pay-exptile-k">Company spend</span>
+            <b class="pay-exptile-v t-num">${expenses.loading && !expenses.data ? '—' : cash(expSummary.companyTotal)}</b>
+            <span class="pay-exptile-sub">
+              ${expSummary.companyCount > 0 ? `${plural(expSummary.companyCount, 'receipt')} logged` : 'Fuel, card & stock'}
+            </span>
+          </button>
+        </div>
+
+        <div class="pay-expacts">
+          <button type="button" class="pay-expbtn reimb" onClick=${() => go('/pay/receipt?pay=personal_card')}>
+            <${Icon} name="receipt" size=${18} />
+            <span>Claim reimbursement</span>
+          </button>
+          <button type="button" class="pay-expbtn comp" onClick=${() => go('/pay/receipt?pay=company_card')}>
+            <${Icon} name="camera" size=${18} />
+            <span>Company receipt</span>
+          </button>
+        </div>
+
+        ${expSummary.recent.length ? html`<div class="pay-explist">
+          ${expSummary.recent.map((e) => {
+            const personal = String(e.payment_method || '').toLowerCase() === 'personal_card';
+            const [badgeKind, badgeWords] = receiptBadge(e);
+            const dt = e.receipt_date ? fmtDate(String(e.receipt_date).slice(0, 10)) : e.created_at ? fmtDate(tsToDate(e.created_at)) : '';
+            return html`<button type="button" class="pay-exprow" key=${e.id} onClick=${() => go('/pay/receipts')}>
+              <span class="main">
+                <b>${e.vendor_name || 'Receipt'}</b>
+                <span class="pay-detail">
+                  <span class=${'pay-kind-pill' + (personal ? ' group' : '')}>${personal ? 'Reimbursement' : 'Company'}</span>
+                  ${dt ? html`<span class="t-num">${dt}</span>` : null}
+                </span>
+              </span>
+              <span class="side">
+                <span class="pay-figure">${num(e.total_amount) != null ? cash(e.total_amount) : '—'}</span>
+                <${Badge} kind=${badgeKind}>${badgeWords}<//>
+              </span>
+            </button>`;
+          })}
+        </div>` : null}
+
+        <div class="pay-expfoot">
+          <${Icon} name="info" size=${14} />
+          <span>Personal receipts send a separate Xero draft to Finance & text Esther for fast payback.</span>
+        </div>
+      </div>
+    <//>` : null}
+
     ${showWeekly ? html`<${Section} label="Invoices" right=${html`<button type="button" class="link tap" onClick=${() => go('/pay/invoices')}>All invoices</button>`}>
       ${invoices.loading ? html`<${SkelRows} n=${2} />` : invoices.error && !list.length ? html`<${LoadError} error=${invoices.error} onRetry=${invoices.refetch} what="your invoices" />`
         : !sentRows.length ? html`<div class="block card pad"><p class="t-small">No invoices yet. When you send a pay week it shows here with what you are paid.</p></div>`
         : html`<div class="block card">${sentRows.map((inv) => html`<${InvoiceRow} key=${inv.id} inv=${inv} />`)}</div>`}
     <//>` : null}
 
-    <${Section} label="Records">
-      <div class="block card">
-        <${KV} nav k="My pay over time" v="Open" onClick=${() => go('/pay/history')} />
-        <${KV} nav k="Earnings" v=${month && month.gross_earned != null ? html`<span class="t-num">${/^\d{4}-\d{2}$/.test(month.month || '') ? fmtMonth(month.month + '-01').split(' ')[0] : 'This month'} to date ${cash(month.gross_earned)}</span>` : ''} onClick=${() => go('/pay/invoices')} />
-        <${KV} nav k="Expenses" v=${waiting ? `${waiting} waiting` : 'Add a receipt'} onClick=${() => go('/pay/receipts')} />
-        ${user.perMetre ? html`<${KV} nav k="Work orders" v=${wos.data ? `${openWos} open` : ''} onClick=${() => go('/pay/work-orders')} />` : null}
-        ${groupList.length ? html`<${KV} nav k="Group work orders" v=${toDo ? `${toDo} to do` : `${groupList.length} open`} onClick=${openGroups} />` : null}
-        ${user.manager && toCheck ? html`<${KV} nav k="Crew hours to check" v=${`${toCheck} to check`} onClick=${() => go('/pay/charges')} />` : null}
+    <${Section} label="Earnings & tax" right=${hasMoney ? html`<button type="button" class="pay-taxpill" onClick=${() => go('/profile/details')}>${gstReg ? 'GST registered' : 'No GST'}</button>` : null}>
+      <div class="block pay-cockpit">
+        <div class="pay-ck-top">
+          <div class="pay-ck-main">
+            <span class="pay-hero-k">${fyLabel} · Paid to you</span>
+            <b class="pay-ck-amt t-num">${hasMoney ? cash(fy.paid_total || 0) : '—'}</b>
+          </div>
+          <div class="pay-ck-month">
+            <span>${monthShort} earned</span>
+            <b class="t-num">${hasMoney && month ? cash(month.gross_earned || 0) : '—'}</b>
+          </div>
+        </div>
+
+        <div class="pay-ck-grid">
+          <div class="pay-ck-cell">
+            <span>Still owing</span>
+            <b class=${cx('t-num', num(fy.outstanding) > 0 && 'warn')}>${hasMoney ? cash(fy.outstanding || 0) : '—'}</b>
+          </div>
+          <div class="pay-ck-cell">
+            <span>Super (12%)</span>
+            <b class="t-num super">${hasMoney ? cash(fy.super_amount || 0) : '—'}</b>
+          </div>
+          <div class="pay-ck-cell">
+            <span>${gstReg ? 'GST (BAS)' : 'GST'}</span>
+            <b class="t-num">${!hasMoney ? '—' : gstReg ? cash(fy.gst || 0) : 'Not reg.'}</b>
+          </div>
+        </div>
+
+        ${sparkMonths.length ? html`<div class="pay-spark" aria-label="Recent monthly earnings">
+          ${sparkMonths.map((m) => html`<div class=${cx('pay-spcol', m.latest && 'now')} key=${m.key}>
+            <span class="pay-spval t-num">${compactCash(m.amount)}</span>
+            <span class="pay-sptrack"><span class="pay-spbar" style=${`height:${m.pct}%`} /></span>
+            <span class="pay-splab">${m.label}</span>
+          </div>`)}
+        </div>` : html`<p class="pay-ck-empty">Your monthly pay trend builds here as you send invoices.</p>`}
+
+        ${hasMoney ? html`<div class="pay-ck-meta">
+          <span>${profile.abn ? `ABN ${profile.abn}` : 'No ABN on file'} · ${gstReg ? '10% GST added on invoices' : 'Ex-GST'} · 12% super included</span>
+        </div>` : null}
+
+        <div class="pay-cdrawer">
+          <button type="button" class="pay-drow" onClick=${() => go('/pay/history')}>
+            <span class="pay-hubico slate"><${Icon} name="calendar" size=${18} /></span>
+            <span class="pay-hubbody">
+              <b>My pay over time</b>
+              <span>Weeks, months, super tracker & year PDF</span>
+            </span>
+            <${Icon} name="right" size=${18} class="pay-dchev" />
+          </button>
+          <button type="button" class="pay-drow" onClick=${() => go('/pay/invoices')}>
+            <span class="pay-hubico ok"><${Icon} name="cash" size=${18} /></span>
+            <span class="pay-hubbody">
+              <b>Earnings & GST breakdown</b>
+              <span>Monthly ledger, ${gstReg ? 'GST' : 'super'} & every invoice</span>
+            </span>
+            <${Icon} name="right" size=${18} class="pay-dchev" />
+          </button>
+        </div>
       </div>
     <//>
   <//>`;
+}
+
+/** Compact dollar string for the 6-month spark bars so narrow 360px screens never wrap or clip. */
+export function compactCash(v) {
+  const n = num(v);
+  if (!(n > 0)) return '';
+  if (n >= 10000) return '$' + Math.round(n / 1000) + 'k';
+  if (n >= 1000) return '$' + (Math.round(n / 100) / 10).toFixed(1).replace(/\.0$/, '') + 'k';
+  return '$' + Math.round(n);
+}
+
+function shortMonthLabel(ym, fallback) {
+  if (/^\d{4}-\d{2}$/.test(ym || '')) return fmtMonth(ym + '-01').split(' ')[0].slice(0, 3);
+  return String(fallback || '').split(' ')[0].slice(0, 3);
+}
+
+/** Recent invoices for Pay: prioritize non-voided/non-deleted bills when any exist. */
+export function pickRecentInvoices(list) {
+  const live = (list || []).filter((i) => isLiveInvoice(i) || String(i.status) === 'ops-reject');
+  const active = live.filter((i) => !['VOIDED', 'DELETED'].includes(String(i.xero_bill_status || '').toUpperCase()));
+  return (active.length ? active : live).slice(0, 3);
+}
+
+/** Split the signed-in trade's own receipts into personal reimbursements vs company spend. */
+export function summarizeExpenses(rows, userId) {
+  const mine = (Array.isArray(rows) ? rows : [])
+    .filter((e) => e && e.submitted_by === userId)
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  let personalCount = 0;
+  let personalTotal = 0;
+  let inProgressCount = 0;
+  let inProgressTotal = 0;
+  let queriedCount = 0;
+  let companyCount = 0;
+  let companyTotal = 0;
+  for (const e of mine) {
+    const amt = num(e.total_amount) || 0;
+    const st = String(e.status || '').toLowerCase();
+    if (String(e.payment_method || '').toLowerCase() === 'personal_card') {
+      personalCount += 1;
+      personalTotal += amt;
+      if (['pending', 'pending_extraction', 'queried', 'pushed_to_xero'].includes(st)) {
+        inProgressCount += 1;
+        inProgressTotal += amt;
+      }
+      if (st === 'queried') queriedCount += 1;
+    } else {
+      companyCount += 1;
+      companyTotal += amt;
+    }
+  }
+  return {
+    personalCount,
+    personalTotal: Math.round(personalTotal * 100) / 100,
+    inProgressCount,
+    inProgressTotal: Math.round(inProgressTotal * 100) / 100,
+    queriedCount,
+    companyCount,
+    companyTotal: Math.round(companyTotal * 100) / 100,
+    recent: mine.slice(0, 2)
+  };
+}
+
+function receiptBadge(e) {
+  const st = String(e && e.status || '').toLowerCase();
+  if (st === 'queried') return ['warn', 'Needs reply'];
+  if (st === 'rejected') return ['bad', 'Not accepted'];
+  if (st === 'approved') return ['ok', 'Approved'];
+  if (st === 'pushed_to_xero') return ['ok', 'With Finance'];
+  if (st === 'pending_extraction') return ['', 'Reading'];
+  return ['', 'With office'];
 }
 
 function GroupsSheet({ groups, onClose }) {

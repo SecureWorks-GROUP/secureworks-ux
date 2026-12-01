@@ -41,6 +41,17 @@ export function mapsUrl(job) {
   const apple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document;
   return apple ? `https://maps.apple.com/?daddr=${dest}` : `https://www.google.com/maps/dir/?api=1&destination=${dest}`;
 }
+/** Deep link into the SecureScan iOS app (TestFlight and App Store builds) pre-linked to this job. */
+export function securescanUrl(job) {
+  if (!job || !job.id) return '';
+  const p = new URLSearchParams();
+  p.set('job_id', String(job.id));
+  if (job.job_number) p.set('job_number', String(job.job_number));
+  const addr = jobAddress(job);
+  if (addr) p.set('address', addr);
+  if (job.client_name) p.set('client', String(job.client_name));
+  return 'securescan://job?' + p.toString();
+}
 
 const JOB_STATUS = {
   draft: 'Draft', lead: 'Lead', new: 'New', quoted: 'Quoted', accepted: 'Accepted', processing: 'Getting ready', order_materials: 'Ordering materials',

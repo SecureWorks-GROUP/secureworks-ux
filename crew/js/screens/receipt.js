@@ -94,6 +94,9 @@ export function divisionsForUser(user, ownBookings) {
 }
 
 export function nextStepWords(nextStep, { jobNumber = '', stockDivision = '', reimbursementOn = false } = {}) {
+  if (nextStep === 'reimbursement_draft_sent') {
+    return 'Sent straight to Finance! A Xero draft bill has been created with your receipt attached, emailed to Finance, and Esther has been texted to pay you back quickly.';
+  }
   if (nextStep === 'reimbursed_on_next_invoice') {
     return reimbursementOn
       ? 'Saved. It will be on your next invoice as a reimbursement.'
@@ -396,7 +399,7 @@ export function Receipt({ jobId, poId }) {
       : f.paid === 'personal_card' && savedReimbOn
         ? 'Saved. It will be on your next invoice as a reimbursement.'
         : `${checker} checks it${chosen ? ` against ${jobTitle(chosen)}` : ''}. Nothing more for you to do.`;
-    const showOutsideAppBanner = f.paid === 'personal_card' && !savedReimbOn;
+    const showOutsideAppBanner = f.paid === 'personal_card' && !savedReimbOn && savedStep !== 'reimbursement_draft_sent';
     const doneLead = savedUnbooked ? `${lead} You are not booked on that job, so the office checks it first.` : lead;
     return html`<${DoneScreen} bar="Expenses" title=${title} lead=${doneLead}
       foot=${html`<${Button} block class="big" onClick=${() => back('/pay')}>Done<//>

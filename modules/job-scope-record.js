@@ -144,6 +144,14 @@
       var measured = READING_KEYS.filter(function (k) { var r = obj(readings[k]); return r && r.source === 'measured'; }).length;
       add('Site', 'Heights', site.sampleHeights ? 'Sample house heights' : measured + ' of ' + READING_KEYS.length + ' measured');
     }
+    var pDeliv = obj(site.delivery);
+    if (pDeliv) {
+      out.delivery = pDeliv;
+      if (str(pDeliv.dropZone) || str(pDeliv.dropZoneNote)) {
+        add('Site', 'Drop zone', [str(pDeliv.dropZone).replace(/_/g, ' '), str(pDeliv.dropZoneNote)].filter(Boolean).join(' - '));
+      }
+      if (str(pDeliv.accessNotes)) add('Site', 'Delivery access', str(pDeliv.accessNotes));
+    }
 
     out.lines = arr(scope.lines).map(function (l) {
       l = obj(l);
@@ -182,6 +190,14 @@
       ['Removal notes', rm && rm.notes], ['Supplier notes', j.supplierNotes]
     ];
     nf.forEach(function (n) { if (str(n[1])) out.notes.push({ label: n[0], text: str(n[1]) }); });
+    var fDeliv = obj(j.delivery);
+    if (fDeliv) {
+      out.delivery = fDeliv;
+      if (str(fDeliv.dropZone) || str(fDeliv.dropZoneNote)) {
+        add('Drop zone', [str(fDeliv.dropZone).replace(/_/g, ' '), str(fDeliv.dropZoneNote)].filter(Boolean).join(' - '));
+      }
+      if (str(fDeliv.accessNotes)) add('Delivery access', str(fDeliv.accessNotes));
+    }
     out.toolUrl = FENCE_URL;
   }
 

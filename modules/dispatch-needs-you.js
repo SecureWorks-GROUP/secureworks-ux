@@ -69,6 +69,9 @@
     { key: 'replied', label: 'Supplier replied', jobs: true },
     { key: 'follow', label: 'Follow up', jobs: true },
     { key: 'risk', label: 'Date at risk', jobs: true },
+    { key: 'site_check', label: 'Site check', jobs: true },
+    { key: 'client_drop', label: 'Client drop', jobs: true },
+    { key: 'overdue', label: 'On-site check', jobs: true },
     { key: 'emails', label: 'Emails to sort', jobs: false }
   ];
 
@@ -153,15 +156,24 @@
     if (!installDay && a && a.install_day) installDay = text(a.install_day);
     var untilInstall = installDay && today && dayIndex(installDay) >= dayIndex(today) ? workingDaysBetween(today, installDay, isHoliday) : null;
 
+    var sc = isObj(b.site_check) ? b.site_check : null;
+    var scStatus = sc ? text(sc.status) : '';
+    var siteCheckPending = !!sc && scStatus !== 'passed' && scStatus !== 'waived';
+    var dp = isObj(b.delivery_plan) ? b.delivery_plan : null;
+    var hasConfirmedDelivery = false;
+
     orders.forEach(function (o) {
       var stage = text(o.material_stage);
-      if (stage === 'delivered') return;
       var name = nameOf(o);
+      if (o.on_site_issue_flag === true) {
+        add('overdue', name + ' issue on site');
+      }
+      if (stage === 'delivered' || text(o.on_site_confirmed_at)) return;
       // A box whose email is written and saved is Order drafted, not To
       // order (Shaun, 13 Nov 2026): only the send is left. A sent box with a
       // new draft (an extra order) is drafted too.
       if (o.source === 'supplier_box' && o.order_drafted === true) add('drafted', 'Send ' + name + ' order');
-      else if (o.source === 'supplier_box' && o.order_sent === false) add('order', 'Order ' + name);
+      else if (o.source === 'supplier_box' && o.order_sent === false && !siteCheckPending) add('order', 'Order ' + name);
       if (toPay(o)) add('pay', 'Pay ' + name);
       if (stage === 'quote_received') add('replied', 'Check ' + name + ' quote');
       // Still at Sent to supplier: no reply has moved it on, and the
@@ -171,24 +183,47 @@
         var waited = sent ? workingDaysBetween(sent, today, isHoliday) : null;
         if (waited !== null && waited >= FOLLOW_UP_AFTER_WORKING_DAYS) add('follow', 'Follow up ' + name + ', ' + daysWords(waited));
       }
+      // Paid, but supplier still hasn't confirmed a delivery date after 1 working day.
+      if (isObj(o.payment) && o.payment.state === 'paid' && text(o.payment.paid_at) && o.date_confirmed !== true && today) {
+        var paidDay = perthDay(o.payment.paid_at);
+        var waitedPaid = paidDay ? workingDaysBetween(paidDay, today, isHoliday) : null;
+        if (waitedPaid !== null && waitedPaid >= 1) add('follow', 'Chase ' + name + ' date (paid)');
+      }
+      // Confirmed delivery: track 48h truck check, overdue delivery, and client drop-zone OK.
+      var delivDay = text(o.delivery_date).slice(0, 10);
+      if (o.date_confirmed === true && delivDay && today) {
+        if (o.fulfilment !== 'pickup') hasConfirmedDelivery = true;
+        var dIdx = dayIndex(delivDay);
+        var tIdx = dayIndex(today);
+        if (dIdx !== null && tIdx !== null) {
+          if (dIdx < tIdx && Object.prototype.hasOwnProperty.call(o, 'on_site_confirmed_at') && !text(o.on_site_confirmed_at)) {
+            add('overdue', name + ' delivery overdue');
+          } else if (dIdx >= tIdx && o.fulfilment !== 'pickup' && Object.prototype.hasOwnProperty.call(o, 'pre_delivery_checked_at') && !text(o.pre_delivery_checked_at)) {
+            var untilDeliv = workingDaysBetween(today, delivDay, isHoliday);
+            if (untilDeliv !== null && untilDeliv <= 2) add('follow', '48h check ' + name);
+          }
+        }
+      }
       if (o.flag === 'after_install') add('risk', name + ' due after install');
       else if (untilInstall !== null && untilInstall <= DATE_RISK_WITHIN_WORKING_DAYS && o.date_confirmed !== true) {
         add('risk', name + ' date not confirmed, install in ' + daysWords(untilInstall));
       }
     });
-    // Every job at the ordering stage counts under To order, boxes or not
-    // (Shaun's Go, 12 Nov 2026): on 12 Nov eight patio jobs sat at Order
-    // Materials with no supplier box set up, so the box rule above never saw
-    // them. One with an unsent box already carries "Order <supplier>"; one
-    // with no box at all needs its order set up; one whose boxes are all sent
-    // is still at the stage and waits to be moved on. One with an email
-    // drafted is under Order drafted alone (Shaun, 13 Nov 2026): its order is
-    // written, so it is not To order as well.
+    // Pre-Order Site Check gate: post-deposit jobs at Order Materials pause here
+    // until an operator approves the check ($100) or the office waives revisit.
     var stageKey = text(b.stage_key);
     var atOrderStage = stageKey === 'order_materials' || (stageKey === 'materials' && b.track === 'repairs');
-    if (atOrderStage && !out.some(function (r) { return r.kind === 'order' || r.kind === 'drafted'; })) {
+    if (atOrderStage && siteCheckPending) {
+      add('site_check', scStatus === 'variation_needed' ? 'Site check: variation needed' : 'Pre-order site check');
+    } else if (atOrderStage && !out.some(function (r) { return r.kind === 'order' || r.kind === 'drafted'; })) {
       var boxes = orders.filter(function (o) { return o.source === 'supplier_box'; });
       add('order', boxes.length ? 'Still at Order materials' : 'Set up order');
+    }
+    // Client drop-zone confirmation check when a delivery date is locked in.
+    if (dp && text(dp.client_response_kind) === 'change_requested') {
+      add('client_drop', 'Client asked to change drop spot');
+    } else if (hasConfirmedDelivery && Object.prototype.hasOwnProperty.call(b, 'delivery_plan') && (!dp || text(dp.client_response_kind) !== 'approved')) {
+      add('client_drop', dp && text(dp.notice_sent_at) ? 'Awaiting client drop OK' : 'Notify client of delivery');
     }
     // Supplier replies (items 17 and 5, Shaun 18 Nov 2026): a date to Accept,
     // else every reply nobody has dismissed. A reply with an open date shows
@@ -224,20 +259,37 @@
   //   emails needs the tray's count (null when the tray was not read or failed).
   function available(jobs, emails) {
     var anyOrder = false, anySentAt = false, anyBox = false, anyDrafted = false;
+    var anySiteCheck = false, anyDeliveryPlan = false, anyOnSiteField = false;
     var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
     jobs.forEach(function (j) {
+      if (j && isObj(j.board)) {
+        if (has(j.board, 'site_check')) anySiteCheck = true;
+        if (has(j.board, 'delivery_plan')) anyDeliveryPlan = true;
+      }
       var a = j && isObj(j.board) && isObj(j.board.arrival) && Array.isArray(j.board.arrival.orders) ? j.board.arrival.orders : [];
       a.forEach(function (o) {
         if (!isObj(o)) return;
         anyOrder = true;
         if (has(o, 'sent_at')) anySentAt = true;
+        if (has(o, 'on_site_confirmed_at')) anyOnSiteField = true;
         if (o.source === 'supplier_box') {
           anyBox = true;
           if (has(o, 'order_drafted')) anyDrafted = true;
         }
       });
     });
-    return { order: true, drafted: !anyBox || anyDrafted, pay: true, replied: true, follow: !anyOrder || anySentAt, risk: true, emails: typeof emails === 'number' && isFinite(emails) };
+    return {
+      order: true,
+      drafted: !anyBox || anyDrafted,
+      pay: true,
+      replied: true,
+      follow: !anyOrder || anySentAt,
+      risk: true,
+      site_check: anySiteCheck,
+      client_drop: anyDeliveryPlan,
+      overdue: anyOnSiteField,
+      emails: typeof emails === 'number' && isFinite(emails)
+    };
   }
 
   // The whole bar. jobs: [{ id, board, suggestions }]; emails: the tray's
@@ -252,7 +304,12 @@
     jobs = Array.isArray(jobs) ? jobs : [];
     var shown = available(jobs, emails);
     var reasons = {}, ids = {}, counts = {};
-    KINDS.forEach(function (k) { ids[k.key] = []; counts[k.key] = 0; });
+    var OPTIONAL_KINDS = { site_check: true, client_drop: true, overdue: true };
+    KINDS.forEach(function (k) {
+      if (OPTIONAL_KINDS[k.key] && !shown[k.key]) return;
+      ids[k.key] = [];
+      counts[k.key] = 0;
+    });
     var n = 0;
     jobs.forEach(function (j) {
       if (!j || !j.id) return;

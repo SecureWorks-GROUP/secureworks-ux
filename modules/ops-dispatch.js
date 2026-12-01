@@ -1083,6 +1083,8 @@
     needs: { kind: null, now: null, sig: '' },
     // Slice 4: the client text's "Text this to the client?" line, per job.
     smsAsk: {},
+    // Pre-Order Site Check, Delivery Plan & Supplier Follow-Up loop state per job.
+    dloop: { jobs: {}, busy: {}, msg: {} },
     // v2 slices 5 and 6, Materials: jobs[jobId] holds that job's
     // dispatch_v2_materials read and everything typed and not yet saved, so
     // any repaint draws it back. find is Add supplier's search, modal the one
@@ -1289,6 +1291,7 @@
     loadArrival(row);
     loadReplies(row);
     loadOld(row);
+    loadDeliveryLoop(row.id);
     if (global.OpsDispatchBookInstall && !isMakesafe(row)) global.OpsDispatchBookInstall.load(row.id);
   }
 
@@ -6710,6 +6713,7 @@
     h += v2MsgHtml(e.msg[key], 'data-dpc-v2="retry"');
     h += v2FootHtml(e, sid, '');
     h += v2OrderHtml(e, b);
+    h += v2FollowupBarHtml(b);
     h += v2SentHtml(b);
     return h + '</div>';
   }
@@ -7218,7 +7222,7 @@
     } else if (!state.row) {
       h += '<div class="dpc-jobhead"><div class="dpc-empty dpc-empty-tight">' + (state.base.status === 'ok' ? (state.requestedJobId ? 'This job is not in Dispatch. Check that it has been accepted and is ready for materials.' : 'No job to show.') : 'Loading jobs...') + '</div></div>';
     } else {
-      h += headHtml(state.row) + sectionHtml() + v2Html() + mailHtml() + schedHtml();
+      h += headHtml(state.row) + deliveryLoopHtml() + sectionHtml() + v2Html() + mailHtml() + schedHtml();
     }
     return h + '</section>';
   }
@@ -7227,6 +7231,273 @@
     var w = region('workspace');
     if (w) w.outerHTML = workspaceHtml();
     wirePad();
+  }
+  function paintDeliveryLoop() {
+    var el = region('dloop');
+    if (el) el.outerHTML = deliveryLoopHtml();
+  }
+
+  var DLOOP_CLIENT_TYPES = [
+    ['homeowner', 'Homeowner'],
+    ['rental', 'Rental (Tenant + PM)'],
+    ['insurance', 'Insurance'],
+    ['strata', 'Strata'],
+    ['commercial', 'Commercial / Builder'],
+    ['vacant', 'Vacant / Unattended']
+  ];
+  var DLOOP_DROP_ZONES = [
+    ['', 'Choose drop zone...'],
+    ['left_driveway', 'Left side of driveway'],
+    ['right_driveway', 'Right side of driveway'],
+    ['front_verge', 'Front verge / nature strip'],
+    ['side_access', 'Side access'],
+    ['behind_gate', 'Behind gate / backyard'],
+    ['carport', 'Under carport / patio area'],
+    ['other', 'Other (see notes)']
+  ];
+
+  function loadDeliveryLoop(jobId, force) {
+    if (!jobId) return;
+    if (!force && state.dloop.jobs[jobId] && state.dloop.jobs[jobId].status === 'ok') return;
+    state.dloop.jobs[jobId] = { status: 'loading', data: state.dloop.jobs[jobId] ? state.dloop.jobs[jobId].data : null };
+    Promise.resolve().then(function () {
+      return global.opsFetch('dispatch_v2_get_delivery_and_check', { job_id: jobId });
+    }).then(function (resp) {
+      state.dloop.jobs[jobId] = { status: 'ok', data: resp || {} };
+      if (state.jobId === jobId) { paintDeliveryLoop(); paintV2(); }
+    }, function () {
+      state.dloop.jobs[jobId] = { status: 'error', data: null };
+      if (state.jobId === jobId) paintDeliveryLoop();
+    });
+  }
+
+  function deliveryLoopHtml() {
+    var jobId = state.jobId;
+    if (!jobId || !state.row) return '<div data-dpc-region="dloop"></div>';
+    var entry = state.dloop.jobs[jobId];
+    var data = entry && entry.data ? entry.data : {};
+    var sc = data.site_check || (state.row.board && state.row.board.site_check) || { status: 'pending', fee_amount_ex: 100 };
+    var dp = data.delivery_plan || (state.row.board && state.row.board.delivery_plan) || { client_type: 'homeowner' };
+    var busy = state.dloop.busy[jobId] || {};
+    var msg = state.dloop.msg[jobId] || null;
+    var scStatus = String(sc.status || 'pending');
+    var scTone = scStatus === 'passed' ? 'ok' : scStatus === 'waived' ? 'muted' : scStatus === 'variation_needed' ? 'bad' : 'warn';
+    var scLabel = scStatus === 'passed'
+      ? ('Site check passed' + (sc.operator_name ? ' · ' + sc.operator_name : '') + ' ($' + Number(sc.fee_amount_ex || 100) + ')')
+      : scStatus === 'waived'
+        ? 'Site check skipped (approved to order)'
+        : scStatus === 'variation_needed'
+          ? 'Site check: variation needed'
+          : 'Waiting on Pre-Order Site Check ($100)';
+    var cResp = dp.client_response_kind;
+    var clientBadge = cResp === 'approved'
+      ? '<span class="dpc-status dpc-tone-ok">Client OK\'d drop zone</span>'
+      : cResp === 'change_requested'
+        ? '<span class="dpc-status dpc-tone-bad">Client asked to change drop spot</span>'
+        : dp.notice_sent_at
+          ? '<span class="dpc-status dpc-tone-warn">Client notified · awaiting reply</span>'
+          : '<span class="dpc-status dpc-tone-muted">Client not notified yet</span>';
+    var needsPm = ['rental', 'insurance', 'strata', 'commercial'].indexOf(dp.client_type || 'homeowner') >= 0;
+
+    var h = '<section class="dpc-sec dpc-dloop" data-dpc-region="dloop">';
+    h += '<div class="dpc-dloop-head">';
+    h += '<div class="dpc-dloop-title"><strong>Pre-Order Site Check &amp; Delivery Plan</strong><span class="dpc-status dpc-tone-' + scTone + '">' + esc(scLabel) + '</span>' + clientBadge + '</div>';
+    h += '<div class="dpc-dloop-actions">';
+    if (scStatus !== 'passed' && scStatus !== 'waived') {
+      h += '<button type="button" class="dpc-btn dpc-btn-soft" data-dpc-dloop="waive"' + (busy.waive ? ' disabled' : '') + '>' + (busy.waive ? 'Approving...' : 'Skip revisit &amp; approve') + '</button>';
+    }
+    h += '<button type="button" class="dpc-btn dpc-btn-pri" data-dpc-dloop="notify-client"' + (busy.notify ? ' disabled' : '') + '>' + (busy.notify ? 'Sending...' : 'Notify client of delivery') + '</button>';
+    h += '<button type="button" class="dpc-btn dpc-btn-soft" data-dpc-dloop="arrival-check"' + (busy.arrival ? ' disabled' : '') + '>' + (busy.arrival ? 'Sending...' : 'Check if arrived') + '</button>';
+    h += '</div></div>';
+
+    if (sc.materials_notes || sc.measurements_notes) {
+      h += '<div class="dpc-dloop-notes">';
+      if (sc.materials_notes) h += '<div><strong>Operator material notes:</strong> ' + esc(sc.materials_notes) + '</div>';
+      if (sc.measurements_notes) h += '<div><strong>Site check notes:</strong> ' + esc(sc.measurements_notes) + '</div>';
+      h += '</div>';
+    }
+    if (dp.client_response_note) {
+      h += '<div class="dpc-dloop-notes dpc-dloop-clientnote"><strong>Client note:</strong> ' + esc(dp.client_response_note) + '</div>';
+    }
+    if (dp.arrival_confirmed_at) {
+      h += '<div class="dpc-dloop-notes"><strong>Delivery-day check:</strong> ' +
+        (dp.arrival_response_kind === 'arrived_ok' ? 'Client confirmed materials arrived safely.' : 'Client reported an issue: ' + esc(dp.arrival_response_note || 'check job')) + '</div>';
+    }
+    if (msg) {
+      h += '<div class="dpc-msg ' + (msg.ok ? 'dpc-msg-ok' : 'dpc-msg-err') + '">' + esc(msg.text) + '</div>';
+    }
+
+    h += '<div class="dpc-dloop-grid" data-dpc-dloop-form>';
+    h += '<label><span>Client type</span><select data-dpc-dp="client_type">' + DLOOP_CLIENT_TYPES.map(function (t) {
+      return '<option value="' + esc(t[0]) + '"' + ((dp.client_type || 'homeowner') === t[0] ? ' selected' : '') + '>' + esc(t[1]) + '</option>';
+    }).join('') + '</select></label>';
+    h += '<label><span>Drop zone</span><select data-dpc-dp="drop_zone">' + DLOOP_DROP_ZONES.map(function (z) {
+      return '<option value="' + esc(z[0]) + '"' + ((dp.drop_zone || '') === z[0] ? ' selected' : '') + '>' + esc(z[1]) + '</option>';
+    }).join('') + '</select></label>';
+    h += '<label><span>Drop zone note</span><input type="text" data-dpc-dp="drop_zone_note" value="' + esc(dp.drop_zone_note || '') + '" placeholder="e.g. Keep clear of garage door"></label>';
+    h += '<label><span>Truck / access notes</span><input type="text" data-dpc-dp="access_notes" value="' + esc(dp.access_notes || '') + '" placeholder="Gate code, narrow street, powerlines"></label>';
+    h += '<label><span>On-site contact name</span><input type="text" data-dpc-dp="site_contact_name" value="' + esc(dp.site_contact_name || '') + '" placeholder="Driver calls this person"></label>';
+    h += '<label><span>On-site contact mobile</span><input type="tel" data-dpc-dp="site_contact_phone" value="' + esc(dp.site_contact_phone || '') + '" placeholder="04.."></label>';
+    if (needsPm) {
+      h += '<label><span>PM / Strata / Assessor</span><input type="text" data-dpc-dp="pm_name" value="' + esc(dp.pm_name || '') + '" placeholder="Manager name"></label>';
+      h += '<label><span>Manager email</span><input type="email" data-dpc-dp="pm_email" value="' + esc(dp.pm_email || '') + '" placeholder="pm@agency.com.au"></label>';
+    }
+    h += '<div class="dpc-dloop-foot">';
+    h += '<label class="dpc-dloop-atl"><input type="checkbox" data-dpc-dp="authority_to_leave"' + (dp.authority_to_leave ? ' checked' : '') + '> Authority to Leave (ATL)</label>';
+    h += '<button type="button" class="dpc-btn dpc-btn-soft" data-dpc-dloop="save-plan"' + (busy.save ? ' disabled' : '') + '>' + (busy.save ? 'Saving...' : 'Save delivery plan') + '</button>';
+    h += '</div></div></section>';
+    return h;
+  }
+
+  function v2FollowupBarHtml(b) {
+    if (!b || !b.id) return '';
+    var hasSent = Array.isArray(b.sent) && b.sent.length > 0;
+    var stageKey = b.stage && b.stage.key ? b.stage.key : '';
+    var isPaid = b.payment && (b.payment.state === 'paid' || b.payment.terms === 'on_account');
+    var isConfirmed = ['order_confirmed', 'manufacturing', 'ready', 'delivered'].indexOf(stageKey) >= 0;
+    var dp = state.jobId && state.dloop.jobs[state.jobId] && state.dloop.jobs[state.jobId].data && state.dloop.jobs[state.jobId].data.delivery_plan;
+    var clientOk = dp && dp.client_response_kind === 'approved';
+    var isOnSite = stageKey === 'delivered' || !!b.on_site_confirmed_at;
+    var busyKey = 'fu:' + b.id;
+    var busy = state.jobId && state.dloop.busy[state.jobId] && state.dloop.busy[state.jobId][busyKey];
+
+    var h = '<div class="dpc-fubar">';
+    h += '<div class="dpc-fusteps">';
+    h += '<span class="dpc-fustep' + (hasSent ? ' ok' : '') + '">1. Ordered</span>';
+    h += '<span class="dpc-fustep' + (isConfirmed && isPaid ? ' ok' : isConfirmed ? ' hi' : '') + '">2. Confirmed &amp; Paid</span>';
+    h += '<span class="dpc-fustep' + (clientOk ? ' ok' : '') + '">3. Client OK\'d Drop</span>';
+    h += '<span class="dpc-fustep' + (isOnSite ? ' ok' : b.on_site_issue_flag ? ' bad' : '') + '">4. On Site</span>';
+    h += '</div>';
+    if (b.on_site_issue_flag && b.on_site_issue_note) {
+      h += '<div class="dpc-msg dpc-msg-err">On-site issue: ' + esc(b.on_site_issue_note) + '</div>';
+    }
+    if (hasSent) {
+      h += '<div class="dpc-fuacts">';
+      h += '<button type="button" class="dpc-btn dpc-btn-xs" data-dpc-followup="chase_receipt" data-dpc-box-id="' + esc(b.id) + '"' + (busy ? ' disabled' : '') + '>Chase receipt</button>';
+      h += '<button type="button" class="dpc-btn dpc-btn-xs" data-dpc-followup="remittance_sent" data-dpc-box-id="' + esc(b.id) + '"' + (busy ? ' disabled' : '') + '>Send remittance</button>';
+      h += '<button type="button" class="dpc-btn dpc-btn-xs" data-dpc-followup="pre_delivery_48h" data-dpc-box-id="' + esc(b.id) + '"' + (busy ? ' disabled' : '') + '>48h truck check</button>';
+      if (!isOnSite) {
+        h += '<button type="button" class="dpc-btn dpc-btn-xs dpc-btn-ok" data-dpc-onsite="confirm" data-dpc-box-id="' + esc(b.id) + '"' + (busy ? ' disabled' : '') + '>Confirm on site</button>';
+      }
+      h += '</div>';
+    }
+    return h + '</div>';
+  }
+
+  function handleDeliveryLoopClick(t) {
+    var jobId = state.jobId;
+    if (!jobId) return false;
+    var act = t.getAttribute('data-dpc-dloop');
+    var fu = t.getAttribute('data-dpc-followup');
+    var os = t.getAttribute('data-dpc-onsite');
+    if (!act && !fu && !os) return false;
+    state.dloop.busy[jobId] = state.dloop.busy[jobId] || {};
+    var setMsg = function (ok, text) {
+      state.dloop.msg[jobId] = { ok: ok, text: text };
+      paintDeliveryLoop();
+    };
+    if (act === 'save-plan') {
+      var form = region('dloop') && region('dloop').querySelector('[data-dpc-dloop-form]');
+      if (!form) return true;
+      var payload = { job_id: jobId };
+      Array.prototype.forEach.call(form.querySelectorAll('[data-dpc-dp]'), function (el) {
+        var k = el.getAttribute('data-dpc-dp');
+        payload[k] = el.type === 'checkbox' ? !!el.checked : el.value;
+      });
+      state.dloop.busy[jobId].save = true;
+      paintDeliveryLoop();
+      Promise.resolve().then(function () { return global.opsPost('dispatch_v2_save_delivery_plan', payload); }).then(function (r) {
+        state.dloop.busy[jobId].save = false;
+        if (state.dloop.jobs[jobId] && state.dloop.jobs[jobId].data) state.dloop.jobs[jobId].data.delivery_plan = r.delivery_plan;
+        setMsg(true, 'Delivery plan saved. Future supplier emails and client notices will use these details.');
+      }, function (err) {
+        state.dloop.busy[jobId].save = false;
+        setMsg(false, (err && err.message) || 'Could not save delivery plan.');
+      });
+      return true;
+    }
+    if (act === 'waive') {
+      state.dloop.busy[jobId].waive = true;
+      paintDeliveryLoop();
+      Promise.resolve().then(function () {
+        return global.opsPost('dispatch_v2_waive_site_check', { job_id: jobId, reason: 'Approved straight to Dispatch' });
+      }).then(function (r) {
+        state.dloop.busy[jobId].waive = false;
+        if (state.dloop.jobs[jobId] && state.dloop.jobs[jobId].data) state.dloop.jobs[jobId].data.site_check = r.site_check;
+        if (state.row && state.row.board) state.row.board.site_check = r.site_check;
+        setMsg(true, 'Site check skipped. Job is approved to order.');
+        paintList();
+      }, function (err) {
+        state.dloop.busy[jobId].waive = false;
+        setMsg(false, (err && err.message) || 'Could not skip site check.');
+      });
+      return true;
+    }
+    if (act === 'notify-client' || act === 'arrival-check') {
+      var kind = act === 'arrival-check' ? 'arrival_check' : 'delivery_notice';
+      var bKey = act === 'arrival-check' ? 'arrival' : 'notify';
+      var firstDate = null;
+      var arr = state.row && state.row.board && state.row.board.arrival && state.row.board.arrival.orders;
+      if (Array.isArray(arr)) {
+        for (var i = 0; i < arr.length; i++) {
+          if (arr[i] && arr[i].delivery_date) { firstDate = arr[i].delivery_date; break; }
+        }
+      }
+      state.dloop.busy[jobId][bKey] = true;
+      paintDeliveryLoop();
+      Promise.resolve().then(function () {
+        return global.opsPost('dispatch_v2_send_client_delivery_notice', { job_id: jobId, kind: kind, delivery_date: firstDate });
+      }).then(function (r) {
+        state.dloop.busy[jobId][bKey] = false;
+        if (state.dloop.jobs[jobId] && state.dloop.jobs[jobId].data && r.delivery_plan) {
+          state.dloop.jobs[jobId].data.delivery_plan = r.delivery_plan;
+        }
+        var ch = (r.channels_sent && r.channels_sent.length) ? r.channels_sent.join(' + ').toUpperCase() : 'link ready';
+        setMsg(true, (kind === 'arrival_check' ? 'Arrival check sent' : 'Delivery notice sent') + ' (' + ch + ').');
+      }, function (err) {
+        state.dloop.busy[jobId][bKey] = false;
+        setMsg(false, (err && err.message) || 'Could not send client notice.');
+      });
+      return true;
+    }
+    if (fu) {
+      var boxId = t.getAttribute('data-dpc-box-id');
+      if (!boxId) return true;
+      state.dloop.busy[jobId]['fu:' + boxId] = true;
+      paintV2();
+      Promise.resolve().then(function () {
+        return global.opsPost('dispatch_v2_send_followup', { job_id: jobId, box_id: boxId, kind: fu });
+      }).then(function (r) {
+        state.dloop.busy[jobId]['fu:' + boxId] = false;
+        setMsg(true, 'Follow-up email sent to supplier' + (r.threaded ? ' on original thread.' : '.'));
+        paintV2();
+      }, function (err) {
+        state.dloop.busy[jobId]['fu:' + boxId] = false;
+        setMsg(false, (err && err.message) || 'Could not send follow-up.');
+        paintV2();
+      });
+      return true;
+    }
+    if (os === 'confirm') {
+      var osBoxId = t.getAttribute('data-dpc-box-id');
+      if (!osBoxId) return true;
+      state.dloop.busy[jobId]['fu:' + osBoxId] = true;
+      paintV2();
+      Promise.resolve().then(function () {
+        return global.opsPost('dispatch_v2_mark_on_site', { job_id: jobId, box_id: osBoxId, source: 'office' });
+      }).then(function () {
+        state.dloop.busy[jobId]['fu:' + osBoxId] = false;
+        setMsg(true, 'Materials confirmed on site.');
+        loadV2(state.row, true);
+        loadArrival(state.row, true);
+      }, function (err) {
+        state.dloop.busy[jobId]['fu:' + osBoxId] = false;
+        setMsg(false, (err && err.message) || 'Could not mark on site.');
+        paintV2();
+      });
+      return true;
+    }
+    return false;
   }
   function paintHead() { var el = region('head'); if (el) keepNextFocus(function () { el.outerHTML = headHtml(state.row); }); }
   function paintCouncil() { var el = region('council'); if (el) el.innerHTML = councilHtml(); }
@@ -7520,6 +7791,8 @@
       if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || typeof global.openJobDetail !== 'function' || !state.jobId) return true;
       e.preventDefault();
       global.openJobDetail(state.jobId);
+    } else if (handleDeliveryLoopClick(t)) {
+      return true;
     } else {
       return false;
     }
@@ -7553,6 +7826,13 @@
       return;
     }
     if (!state.jobId) return;
+    if (t.getAttribute('data-dpc-dp') === 'client_type') {
+      var cur = state.dloop.jobs[state.jobId] || (state.dloop.jobs[state.jobId] = { status: 'ok', data: {} });
+      cur.data = cur.data || {};
+      cur.data.delivery_plan = Object.assign({}, cur.data.delivery_plan || {}, { client_type: t.value });
+      paintDeliveryLoop();
+      return;
+    }
     if (t.hasAttribute('data-dpc-box-confirmed')) { onBoxInput(t); return; }
     if (onV2Change(t)) return;
     if (t.hasAttribute('data-dpc-sug-order')) {

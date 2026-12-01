@@ -131,6 +131,8 @@ export function Review({ monday: mondayParam }) {
   if (result) return html`<${Sent} res=${result} monday=${monday} workOrder=${lines.some((l) => !l.off && !l.ahead && l.kind === 'work_order')} />`;
 
   const on = lines.filter((l) => !l.off && !l.ahead && !l.unknown);
+  const siteCheckCredits = Array.isArray(data && data.site_check_credits) ? data.site_check_credits : [];
+  const siteCheckTotal = round2(siteCheckCredits.reduce((s, c) => s + Number(c.line_total_ex || 0), 0));
   const of = (kind) => on.filter((l) => l.kind === kind);
   const sub = (list) => { const amounts = list.map(lineAmount); return amounts.some((a) => a == null) ? '' : cash(round2(amounts.reduce((s, a) => s + a, 0))); };
   const hourly = of('hours'); const wo = of('work_order'); const co = of('commission'); const other = of('other'); const off = of('deduction'); const reimbursements = of('reimbursement');
@@ -162,7 +164,7 @@ export function Review({ monday: mondayParam }) {
   return html`<${Page} title="Invoice" back="Timesheet" onBack=${() => (route.query && route.query.from === 'pay' ? go('/pay/week/' + monday, { replace: true }) : back('/pay/week/' + monday))} right=${html`<${StatusBadge} status=${sentBack ? 'sent_back' : 'draft'} />`} flush
     foot=${html`${w.foreign ? html`<p class="t-small">This week has lines from the old app. Remove them above to send.</p>`
         : problems.length ? html`<p class="t-small">${problems.length === 1 ? `${problems[0].title}: ${lineProblem(problems[0], ctx).toLowerCase()}` : `${problems.length} lines still need something`}</p>` : null}
-      <${Button} block class="big" busy=${sending} disabled=${!est.count || problems.length > 0 || w.foreign > 0 || moneyUnavailable} onClick=${send}>Send invoice<//>`}>
+      <${Button} block class="big" busy=${sending} disabled=${(!est.count && !siteCheckCredits.length) || problems.length > 0 || w.foreign > 0 || moneyUnavailable} onClick=${send}>Send invoice<//>`}>
     <div class="pay-who t-num">Pay week ${weekWords(monday)} · ${user.name}</div>
     ${moneyUnavailable ? html`<p class="block note-banner pay-gap" role="status">The pay figures could not be worked out right now. Your hours are saved. Try again in a minute.</p>` : null}
     ${sentBack ? html`<div class="block note-banner bad pay-gap"><span><span class="t-strong">The office sent this back.</span> ${sentBack.office_note || 'Check each line, fix what is wrong and send it again.'}</span></div>` : null}
@@ -170,7 +172,10 @@ export function Review({ monday: mondayParam }) {
       ${data && data.rate_resolved === false && !w.rateEditable ? html`<div class="block note-banner pay-gap"><span>No pay rate is set for you yet. Call the office to have it set before you send.</span></div>` : null}
       <${OldLinesNote} w=${w} />
       <div class="pay-rows">
-        ${!on.length ? html`<p class="pay-empty">Nothing to invoice yet. Add your times on the timesheet first.</p>` : null}
+        ${!on.length && !siteCheckCredits.length ? html`<p class="pay-empty">Nothing to invoice yet. Add your times on the timesheet first.</p>` : null}
+        ${siteCheckCredits.length ? html`<${PayGroup} label="Pre-order site checks" right=${cash(siteCheckTotal)}>
+          ${siteCheckCredits.map((sc) => html`<${PayLine} key=${sc.site_check_id} title=${sc.address || 'Pre-order site check'} number=${sc.job_number} detail=${`Site check · ${sc.work_date ? fmtDate(sc.work_date) : 'ready'} · added automatically`} amount=${cash(sc.line_total_ex)} />`)}
+        <//>` : null}
         ${hourly.length ? html`<${PayGroup} label=${`Hourly${hourlyHours ? ' · ' + hrs(hourlyHours) : ''}`} right=${sub(hourly)}>${hourly.map(line)}<//>` : null}
         ${wo.length ? html`<${PayGroup} label="Work order" right=${sub(wo)}>${wo.map(line)}<//>` : null}
         ${co.length ? html`<${PayGroup} label="Commission" right=${sub(co)}>${co.map(line)}<//>` : null}

@@ -80,8 +80,8 @@ function pick(route) {
     if (b === 'invoice' && c) return html`<${Lazy} key=${route.key} name="invoice" invoiceId=${c} />`;
     if (b === 'history') return html`<${Lazy} key=${route.key} name="payhistory" />`;
     if (b === 'invoices' || b === 'money') return html`<${Lazy} key=${route.key} name="invoices" />`;
-    if (b === 'receipt') return html`<${Lazy} key=${route.key} name="receipt" jobId=${route.query.job} poId=${route.query.po} />`;
-    if (b === 'receipts') return html`<${Lazy} key=${route.key} name="receipts" />`;
+    if (b === 'receipt') return html`<${Lazy} key=${route.key} name="receipt" jobId=${route.query.job} poId=${route.query.po} defaultPay=${route.query.pay} />`;
+    if (b === 'receipts') return html`<${Lazy} key=${route.key} name="receipts" initialTab=${route.query.tab} />`;
     if (b === 'group' && c) return html`<${Lazy} key=${route.key} name="group" jobId=${c} />`;
     if (b === 'work-orders') return html`<${Lazy} key=${route.key} name="workorders" openId=${c} />`;
     if (b === 'charges') return html`<${Lazy} key=${route.key} name="charges" />`;

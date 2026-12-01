@@ -72,6 +72,7 @@
     { key: 'site_check', label: 'Site check', jobs: true },
     { key: 'client_drop', label: 'Client drop', jobs: true },
     { key: 'overdue', label: 'On-site check', jobs: true },
+    { key: 'closeout_qa', label: 'Closeout QA', jobs: true },
     { key: 'emails', label: 'Emails to sort', jobs: false }
   ];
 
@@ -243,6 +244,17 @@
       if (!isObj(m) || dated[text(m.id)]) return;
       add('replied', 'Read ' + (text(m.supplier_name) || 'supplier') + ' reply');
     });
+    if (isObj(b.closeout) && b.closeout.crew_completed_at && b.closeout.operator_qa_status !== 'approved') {
+      var co = b.closeout;
+      add(
+        'closeout_qa',
+        co.client_response_kind === 'needs_fix'
+          ? 'Client flagged fix'
+          : co.client_response_kind === 'happy'
+            ? 'Client happy · QA sign-off'
+            : 'Closeout QA check'
+      );
+    }
     var order = {};
     KINDS.forEach(function (k, i) { order[k.key] = i; });
     // Stable: tags of one kind keep the order of the boxes.
@@ -259,12 +271,13 @@
   //   emails needs the tray's count (null when the tray was not read or failed).
   function available(jobs, emails) {
     var anyOrder = false, anySentAt = false, anyBox = false, anyDrafted = false;
-    var anySiteCheck = false, anyDeliveryPlan = false, anyOnSiteField = false;
+    var anySiteCheck = false, anyDeliveryPlan = false, anyOnSiteField = false, anyCloseout = false;
     var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
     jobs.forEach(function (j) {
       if (j && isObj(j.board)) {
         if (has(j.board, 'site_check')) anySiteCheck = true;
         if (has(j.board, 'delivery_plan')) anyDeliveryPlan = true;
+        if (has(j.board, 'closeout')) anyCloseout = true;
       }
       var a = j && isObj(j.board) && isObj(j.board.arrival) && Array.isArray(j.board.arrival.orders) ? j.board.arrival.orders : [];
       a.forEach(function (o) {
@@ -288,6 +301,7 @@
       site_check: anySiteCheck,
       client_drop: anyDeliveryPlan,
       overdue: anyOnSiteField,
+      closeout_qa: anyCloseout,
       emails: typeof emails === 'number' && isFinite(emails)
     };
   }
@@ -304,7 +318,7 @@
     jobs = Array.isArray(jobs) ? jobs : [];
     var shown = available(jobs, emails);
     var reasons = {}, ids = {}, counts = {};
-    var OPTIONAL_KINDS = { site_check: true, client_drop: true, overdue: true };
+    var OPTIONAL_KINDS = { site_check: true, client_drop: true, overdue: true, closeout_qa: true };
     KINDS.forEach(function (k) {
       if (OPTIONAL_KINDS[k.key] && !shown[k.key]) return;
       ids[k.key] = [];

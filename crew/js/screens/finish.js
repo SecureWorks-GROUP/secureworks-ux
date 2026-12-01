@@ -214,6 +214,14 @@ function Flow({ jobId, job, data, user }) {
       if (!cur.absent && cur.comment.trim()) await note('noteCustomer', 'completion.client_feedback', `Customer feedback (${cur.rating} ${cur.rating === 1 ? 'star' : 'stars'}): ${cur.comment.trim()}`, { rating: cur.rating, signer: cur.name.trim() });
       const crewSay = crewFeedbackText(cur);
       if (crewSay) await note('noteCrew', 'completion.trade_feedback', crewSay, { outcome: cur.outcome });
+      try {
+        await api('job_closeout_mark_crew_done', null, {
+          job_id: jobId,
+          photo_count: cur.photos.length,
+          notes: crewSay || '',
+          auto_send_client: Boolean(cur.absent),
+        });
+      } catch { /* non-blocking: finish flow already completed */ }
       [...cur.photos.map((p) => p.key), ...cur.nbrs.map((n) => n.key), cur.sig && cur.sig.key].filter(Boolean).forEach((k) => stash.del(sk(k)));
       set((c) => ({ ...c, result: { queue: (res && res.invoice_queue) || null, already: Boolean(already), absent: c.absent, photos: c.photos.length, signer: c.absent ? '' : c.name.trim(), rating: c.absent ? 0 : c.rating, signed: !c.absent && Boolean(c.sig && c.sent[c.sig.key]), neighbour: needNbr ? (c.waive ? 'waived' : 'shown') : '', feedback: Boolean(crewSay), at: Date.now() } }));
       invalidate('job:' + jobId); invalidate('myjobs'); invalidate('hours'); invalidate('search');

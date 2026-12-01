@@ -77,6 +77,7 @@ export function Today() {
       <${GroupPrompts} groupsData=${groups.data} bookings=${bookings} bookingsPending=${loading && !data} hoursList=${hoursList} />
 
       ${user && (user.manager || Number(user.trade_tier) >= 2) ? html`<${SiteCheckQueue} />` : null}
+      ${user && (user.manager || Number(user.trade_tier) >= 2) ? html`<${OperatorQaQueue} />` : null}
 
       ${showNext ? html`<${Section} label=${fmtRelDay(next.date) === 'Tomorrow' ? 'Tomorrow' : 'Next booking'}>
         <div class="block card"><button type="button" class="item" onClick=${() => openBooking(next)}>
@@ -206,6 +207,30 @@ function SiteCheckQueue() {
         </span>
         <span class="side"><${Badge} kind="hi">$${Number(j.fee_amount_ex || 100)}<//></span>
       </button>`)}
+    </div>
+  <//>`;
+}
+
+function OperatorQaQueue() {
+  const q = useQuery('pending-qa', () => api('job_closeout_pending_qa').catch(() => ({ jobs: [] })), { stale: 60_000 });
+  const list = (q.data && Array.isArray(q.data.jobs)) ? q.data.jobs : [];
+  if (!list.length) return null;
+  return html`<${Section} label=${`Quality sign-offs (${list.length})`}>
+    <div class="block card">
+      ${list.slice(0, 5).map((j) => {
+        const clientBadge = j.client_response_kind === 'happy'
+          ? html`<${Badge} kind="ok">${j.client_rating ? 'Happy · ' + j.client_rating + '★' : 'Client happy'}<//>`
+          : j.client_response_kind === 'needs_fix'
+          ? html`<${Badge} kind="bad">Fix flagged<//>`
+          : html`<${Badge} kind="hi">QA check<//>`;
+        return html`<button type="button" class="item" key=${j.job_id} onClick=${() => go(`/job/${j.job_id}/qa`)}>
+          <span class="main">
+            <b>${j.job_number || 'Job'}${j.client_name ? ' · ' + j.client_name : ''}</b>
+            <span class="sub">${j.address || 'Tap to check finished photos & release pay'}</span>
+          </span>
+          <span class="side">${clientBadge}</span>
+        </button>`;
+      })}
     </div>
   <//>`;
 }

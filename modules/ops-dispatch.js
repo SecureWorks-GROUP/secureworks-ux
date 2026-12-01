@@ -5072,7 +5072,17 @@
       date_mode: v2DateModeFrom(s.date_mode),
       stage: v2StageFrom(s.material_stage),
       // The payment step (section 3c): null from an older server.
-      payment: v2PayFrom(s.payment, s.material_stage)
+      payment: v2PayFrom(s.payment, s.material_stage),
+      id: text(s.box_id || s.id || (s.material_stage && s.material_stage.box_id)) || null,
+      on_site_confirmed_at: text(s.on_site_confirmed_at) || null,
+      on_site_confirmed_by: text(s.on_site_confirmed_by) || null,
+      on_site_source: text(s.on_site_source) || null,
+      on_site_note: text(s.on_site_note) || null,
+      on_site_issue_flag: s.on_site_issue_flag === true,
+      on_site_issue_note: text(s.on_site_issue_note) || null,
+      pre_delivery_checked_at: text(s.pre_delivery_checked_at) || null,
+      last_followup_at: text(s.last_followup_at) || null,
+      last_followup_kind: text(s.last_followup_kind) || null
     };
   }
 
@@ -7353,7 +7363,7 @@
     if (!b || !b.id) return '';
     var hasSent = Array.isArray(b.sent) && b.sent.length > 0;
     var stageKey = b.stage && b.stage.key ? b.stage.key : '';
-    var isPaid = b.payment && (b.payment.state === 'paid' || b.payment.terms === 'on_account');
+    var isPaid = b.payment && (b.payment.state === 'paid' || b.payment.state === 'not_needed' || b.payment.terms === 'on_account');
     var isConfirmed = ['order_confirmed', 'manufacturing', 'ready', 'delivered'].indexOf(stageKey) >= 0;
     var dp = state.jobId && state.dloop.jobs[state.jobId] && state.dloop.jobs[state.jobId].data && state.dloop.jobs[state.jobId].data.delivery_plan;
     var clientOk = dp && dp.client_response_kind === 'approved';

@@ -922,6 +922,9 @@ p.dpc-deliv-sub { font-size: 13px; color: var(--mute); }
 .dpc .dpc-need-follow { --nc: #9A6200; }
 .dpc .dpc-need-risk { --nc: #b3261e; }
 .dpc .dpc-need-emails { --nc: #6b4fa0; }
+.dpc .dpc-need-site_check { --nc: #C57600; }
+.dpc .dpc-need-client_drop { --nc: #2c5d86; }
+.dpc .dpc-need-overdue { --nc: #b3261e; }
 /* .dpc-job > span is display:block, so the tag row names its own display. */
 .dpc-job > .dpc-needs-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .dpc-need { max-width: 100%; padding: 1px 7px; border-radius: 4px; background: var(--nc); color: #fff; font-size: 11.5px; font-weight: 600; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

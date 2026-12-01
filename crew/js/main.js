@@ -36,7 +36,8 @@ const lazy = {
   details: () => import('./screens/details.js').then((m) => m.Details),
   availability: () => import('./screens/availability.js').then((m) => m.Availability),
   board: () => import('./screens/board.js').then((m) => m.Board),
-  charges: () => import('./screens/charges.js').then((m) => m.Charges)
+  charges: () => import('./screens/charges.js').then((m) => m.Charges),
+  sitecheck: () => import('./screens/sitecheck.js').then((m) => m.SiteCheck)
 };
 const loaded = {};
 function Lazy({ name, ...props }) {

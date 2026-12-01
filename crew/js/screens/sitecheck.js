@@ -2,7 +2,8 @@
 // Route: #/job/<jobId>/site-check
 import { html, useEffect, useState } from '../lib/h.js';
 import { api, ApiError, friendly } from '../lib/api.js';
-import { useQuery, invalidate, useStore } from '../lib/store.js';
+import { invalidate, useStore } from '../lib/store.js';
+import { useJob } from '../lib/data.js';
 import { back, go } from '../lib/router.js';
 import { jobTitle } from '../lib/model.js';
 import { pickPhotos, uploadPhoto } from '../lib/upload.js';
@@ -48,9 +49,9 @@ function extractScopeMaterials(scope) {
   return [];
 }
 
-export default function SiteCheckScreen({ jobId }) {
+export function SiteCheck({ jobId }) {
   const user = useStore((s) => s.user);
-  const q = useQuery('job:' + jobId, () => api('trade_job_detail', { job_id: jobId }), { stale: 30_000 });
+  const q = useJob(jobId);
   const data = q.data || {};
   const job = data.job || {};
   const plan = data.delivery_plan || {};
@@ -91,7 +92,13 @@ export default function SiteCheckScreen({ jobId }) {
     setPmEmail(plan.pm_email || '');
     setMaterialsNotes(check.materials_notes || '');
     setMeasurementsNotes(check.measurements_notes || '');
-    if (plan.drop_photo_path) setDropPhotoPath(plan.drop_photo_path);
+    if (plan.drop_photo_path) {
+      setDropPhotoPath(plan.drop_photo_path);
+      const match = photos.find((p) => p.storage_path === plan.drop_photo_path || p.storage_url === plan.drop_photo_path);
+      if (match) setDropPhotoUrl(match.storage_url);
+      else if (/^(https?:|\/|data:)/i.test(plan.drop_photo_path)) setDropPhotoUrl(plan.drop_photo_path);
+      else if (photos.length) setDropPhotoUrl(photos[0].storage_url);
+    }
     if (plan.drop_photo_pin_x != null) setPinX(Number(plan.drop_photo_pin_x));
     if (plan.drop_photo_pin_y != null) setPinY(Number(plan.drop_photo_pin_y));
     if (!plan.drop_photo_path && photos.length) {
@@ -202,7 +209,7 @@ export default function SiteCheckScreen({ jobId }) {
           </ul>` : html`<p class="t-small">No pre-filled scope lines yet — note any confirmed measurements or materials below.</p>`}
           <label style="display:flex;align-items:center;gap:10px;padding-top:8px;font-weight:700;font-size:14px">
             <input type="checkbox" checked=${materialsOk} onChange=${(e) => setMaterialsOk(e.currentTarget.checked)} style="width:20px;height:20px;accent-color:var(--orange)" />
-            <span>Checked measurements &amp; happy to order</span>
+            <span>Checked measurements & happy to order</span>
           </label>
           <${Field} label="Material tweaks or extras for Shaun">
             <textarea class="input" rows="2" placeholder="Any length changes, colour tweaks, extra posts or flashings..." value=${materialsNotes} onInput=${(e) => setMaterialsNotes(e.currentTarget.value)} />

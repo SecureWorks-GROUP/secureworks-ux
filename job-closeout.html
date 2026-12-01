@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SecureWorks Group · Job Completion Check</title>
+<style>
+  :root {
+    --sw-orange: #F15A29; --sw-orange-dark: #D9481A;
+    --sw-slate: #1E2D35; --sw-muted: #5E717C;
+    --sw-bg: #F3F5F7; --sw-card: #FFFFFF; --sw-border: #D9E1E6;
+    --sw-green: #1B7A3E; --sw-green-bg: #E7F6EC;
+    --sw-amber: #9A5B00; --sw-amber-bg: #FFF5E5;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--sw-bg); color: var(--sw-slate); -webkit-font-smoothing: antialiased; }
+  .wrap { max-width: 520px; margin: 0 auto; padding: 18px 16px 40px; }
+  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+  .brand-mark { width: 36px; height: 36px; border-radius: 10px; background: var(--sw-orange); color: #fff; font-weight: 900; font-size: 16px; display: grid; place-items: center; }
+  .brand h1 { margin: 0; font-size: 16px; font-weight: 800; }
+  .brand span { display: block; font-size: 12px; color: var(--sw-muted); }
+  .card { background: var(--sw-card); border: 1px solid var(--sw-border); border-radius: 16px; padding: 20px; box-shadow: 0 2px 10px rgba(30,45,53,0.06); }
+  h2 { margin: 0 0 6px; font-size: 21px; line-height: 1.25; }
+  .sub { margin: 0 0 16px; color: var(--sw-muted); font-size: 14px; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 999px; margin-bottom: 14px; }
+  .pill.ok { background: var(--sw-green-bg); color: var(--sw-green); }
+  .pill.warn { background: var(--sw-amber-bg); color: var(--sw-amber); }
+  .photos { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 14px 0 18px; }
+  .photos img { width: 100%; height: 132px; object-fit: cover; border-radius: 10px; border: 1px solid var(--sw-border); display: block; }
+  .stars-box { background: #F8FAFC; border: 1px solid var(--sw-border); border-radius: 12px; padding: 14px; text-align: center; margin-bottom: 16px; }
+  .stars-label { font-size: 13px; font-weight: 700; color: var(--sw-slate); margin-bottom: 8px; }
+  .stars { display: flex; justify-content: center; gap: 8px; }
+  .star { background: none; border: 0; font-size: 32px; line-height: 1; cursor: pointer; color: #CBD5E1; padding: 4px; transition: transform .12s; }
+  .star.on { color: #F59E0B; }
+  .star:active { transform: scale(0.9); }
+  .btn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 15px 16px; font-size: 15px; font-weight: 800; cursor: pointer; text-align: center; text-decoration: none; }
+  .btn-pri { background: var(--sw-orange); color: #fff; }
+  .btn-pri:hover { background: var(--sw-orange-dark); }
+  .btn-ok { background: var(--sw-green); color: #fff; margin-top: 12px; }
+  .btn-sec { background: #fff; color: var(--sw-slate); border: 1.5px solid var(--sw-border); margin-top: 10px; }
+  .btn:disabled { opacity: 0.6; cursor: wait; }
+  textarea, input[type="text"] { width: 100%; border: 1.5px solid var(--sw-border); border-radius: 10px; padding: 11px 12px; font-family: inherit; font-size: 14px; color: var(--sw-slate); margin-top: 6px; }
+  .field { margin-top: 12px; font-size: 13px; font-weight: 700; }
+  .hide { display: none; }
+  .review-card { background: var(--sw-green-bg); border: 1px solid #B7E4C7; border-radius: 14px; padding: 16px; margin-top: 16px; text-align: center; }
+  .review-card h3 { margin: 0 0 6px; font-size: 17px; color: var(--sw-green); }
+  .review-card p { margin: 0 0 12px; font-size: 13.5px; color: #245C36; line-height: 1.45; }
+  .err { color: #B91C1C; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 12px; padding: 14px; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <div class="brand-mark">SW</div>
+    <div>
+      <h1>SecureWorks Group</h1>
+      <span>Job Completion Check</span>
+    </div>
+  </div>
+  <div id="app" class="card">
+    <p class="sub" style="margin:0">Loading your finished job details...</p>
+  </div>
+</div>
+<script>
+(function () {
+  var API = 'https://kevgrhcjxspbxgovpmfl.supabase.co/functions/v1/send-quote/job-closeout';
+  var token = new URLSearchParams(location.search).get('token') || '';
+  var app = document.getElementById('app');
+  var state = { data: null, rating: 5, showFix: false, busy: false };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+
+  function render() {
+    var d = state.data;
+    if (!d) return;
+    var h = '';
+    h += '<h2>How does everything look?</h2>';
+    h += '<p class="sub">' + esc(d.address || '') + (d.job_number ? ' · ' + esc(d.job_number) : '') + '</p>';
+
+    if (d.client_response_kind === 'happy') {
+      h += '<span class="pill ok">Confirmed: all happy with the finished job</span>';
+    } else if (d.client_response_kind === 'needs_fix') {
+      h += '<span class="pill warn">Fix requested: our operations manager has been alerted</span>';
+    }
+
+    if (Array.isArray(d.photos) && d.photos.length) {
+      h += '<div class="photos">';
+      d.photos.forEach(function (p) {
+        h += '<img src="' + esc(p.url) + '" alt="Completed job photo">';
+      });
+      h += '</div>';
+    }
+
+    if (d.show_google_review && d.google_review_url) {
+      h += '<div class="review-card">';
+      h += '<h3>Thank you for your feedback!</h3>';
+      h += '<p>We really appreciate it. If you have 20 seconds, a quick Google review helps our local Perth team enormously.</p>';
+      h += '<a class="btn btn-ok" href="' + esc(d.google_review_url) + '" target="_blank" rel="noopener">Leave a quick Google Review</a>';
+      h += '</div>';
+    }
+
+    if (!d.client_response_kind) {
+      h += '<div class="stars-box">';
+      h += '<div class="stars-label">Rate your experience with SecureWorks Group</div>';
+      h += '<div class="stars">';
+      for (var i = 1; i <= 5; i++) {
+        h += '<button type="button" class="star' + (i <= state.rating ? ' on' : '') + '" data-star="' + i + '" aria-label="' + i + ' stars">&#9733;</button>';
+      }
+      h += '</div></div>';
+
+      h += '<button type="button" id="btnHappy" class="btn btn-pri"' + (state.busy ? ' disabled' : '') + '>' + (state.busy ? 'Saving...' : 'Looks great, all happy!') + '</button>';
+      h += '<button type="button" id="btnNeedFix" class="btn btn-sec"' + (state.busy ? ' disabled' : '') + '>Needs a quick fix</button>';
+
+      h += '<div id="fixBox" class="' + (state.showFix ? '' : 'hide') + '" style="margin-top:14px;border-top:1px solid var(--sw-border);padding-top:12px;">';
+      h += '<div class="field">What needs a quick fix?<textarea id="fixNote" rows="3" placeholder="Tell us what needs attention so our team can sort it straight away..."></textarea></div>';
+      h += '<button type="button" id="btnSendFix" class="btn btn-pri" style="margin-top:10px;background:#1E2D35;"' + (state.busy ? ' disabled' : '') + '>Send to our operations team</button>';
+      h += '</div>';
+    } else if (d.client_response_note) {
+      h += '<p class="sub" style="margin-top:14px"><b>Your note:</b> ' + esc(d.client_response_note) + '</p>';
+    }
+
+    app.innerHTML = h;
+    app.querySelectorAll('[data-star]').forEach(function (b) {
+      b.onclick = function () { state.rating = Number(b.getAttribute('data-star')) || 5; render(); };
+    });
+    var btnHappy = document.getElementById('btnHappy');
+    if (btnHappy) btnHappy.onclick = function () { submit('happy'); };
+    var btnNeedFix = document.getElementById('btnNeedFix');
+    if (btnNeedFix) btnNeedFix.onclick = function () { state.showFix = true; render(); };
+    var btnSendFix = document.getElementById('btnSendFix');
+    if (btnSendFix) btnSendFix.onclick = function () {
+      var note = (document.getElementById('fixNote') && document.getElementById('fixNote').value || '').trim();
+      if (!note) { alert('Please add a short note on what needs attention.'); return; }
+      submit('needs_fix', note);
+    };
+  }
+
+  function submit(response, note) {
+    state.busy = true;
+    render();
+    fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: token, response: response, rating: state.rating, note: note || '' })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        state.busy = false;
+        if (!res || !res.ok) throw new Error((res && res.error) || 'Could not save response.');
+        state.data.client_response_kind = res.response;
+        state.data.client_rating = res.rating;
+        state.data.client_response_note = note || null;
+        state.data.show_google_review = Boolean(res.show_google_review);
+        state.data.google_review_url = res.google_review_url || null;
+        render();
+      })
+      .catch(function (err) {
+        state.busy = false;
+        app.innerHTML = '<div class="err">' + esc(err.message || 'Something went wrong.') + '</div>';
+      });
+  }
+
+  if (!token) {
+    app.innerHTML = '<div class="err">This completion check link is missing its token. Please use the link from your SMS or email.</div>';
+    return;
+  }
+
+  fetch(API + '?token=' + encodeURIComponent(token))
+    .then(function (r) { return r.json(); })
+    .then(function (res) {
+      if (!res || !res.ok) throw new Error((res && res.error) || 'Could not load job details.');
+      state.data = res;
+      if (res.client_rating) state.rating = res.client_rating;
+      render();
+    })
+    .catch(function (err) {
+      app.innerHTML = '<div class="err">' + esc(err.message || 'Could not open this link.') + '</div>';
+    });
+})();
+</script>
+</body>
+</html>

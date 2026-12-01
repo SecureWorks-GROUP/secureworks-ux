@@ -4918,7 +4918,8 @@
     if (!t.open) return '<div data-dpc-region="tray" hidden></div>';
     var h = '<div class="dpc-panel dpc-tray" data-dpc-region="tray" id="dpc-tray" role="region" aria-label="Unmatched supplier emails"><div class="dpc-row"><h3 class="dpc-grow">Unmatched supplier emails</h3>';
     var listed = t.status === 'ok' && t.data ? t.data.emails.length : 0;
-    var anyBusy = t.clearing || Object.keys(t.busy).length > 0;
+    var anyBusy = t.clearing || t.reconciling || Object.keys(t.busy).length > 0;
+    h += '<button type="button" class="dpc-textbtn" data-dpc-tray-reconcile' + (anyBusy ? ' disabled' : '') + '>' + (t.reconciling ? 'Reconciling...' : 'Reconcile 14d') + '</button>';
     if (listed && !t.clearAsk) h += '<button type="button" class="dpc-textbtn" data-dpc-tray-clear' + (anyBusy ? ' disabled' : '') + '>Clear all</button>';
     h += '<label class="dpc-tray-other"><input type="checkbox" data-dpc-tray-other' + (t.other ? ' checked' : '') + '> Also show accounts and other supplier mail</label></div>';
     h += '<p class="dpc-empty dpc-empty-tight">Supplier emails that could not be matched to a job, and best guesses to check. Pick the job, and it moves to that job\'s Emails.</p>';
@@ -7355,7 +7356,39 @@
     h += '<div class="dpc-dloop-foot">';
     h += '<label class="dpc-dloop-atl"><input type="checkbox" data-dpc-dp="authority_to_leave"' + (dp.authority_to_leave ? ' checked' : '') + '> Authority to Leave (ATL)</label>';
     h += '<button type="button" class="dpc-btn dpc-btn-soft" data-dpc-dloop="save-plan"' + (busy.save ? ' disabled' : '') + '>' + (busy.save ? 'Saving...' : 'Save delivery plan') + '</button>';
-    h += '</div></div></section>';
+    h += '</div></div>';
+
+    var co = (state.row && state.row.board && state.row.board.closeout) || (data && data.closeout) || null;
+    var stageK = String((state.row && state.row.board && state.row.board.stage_key) || (state.row && state.row.status) || '').toLowerCase();
+    var showCloseout = Boolean(co) || ['scheduled', 'in_progress', 'rectification', 'final_payment'].indexOf(stageK) >= 0;
+    if (showCloseout) {
+      var coObj = co || {};
+      var cDone = Boolean(coObj.crew_completed_at);
+      var cHappy = coObj.client_response_kind === 'happy';
+      var cFix = coObj.client_response_kind === 'needs_fix';
+      var qaOk = coObj.operator_qa_status === 'approved';
+      var qaBad = coObj.operator_qa_status === 'rectification_needed';
+      h += '<div class="dpc-fubar" style="margin-top:12px;border-top:1px solid var(--line);padding-top:10px">';
+      h += '<div class="dpc-dloop-title" style="margin-bottom:6px"><strong>3-Gate Closeout</strong>' +
+        (qaOk ? '<span class="dpc-status dpc-tone-ok">Trade pay &amp; final invoice ready</span>' : cFix || qaBad ? '<span class="dpc-status dpc-tone-bad">Held for rectification</span>' : '') + '</div>';
+      h += '<div class="dpc-fusteps">';
+      h += '<span class="dpc-fustep' + (cDone ? ' ok' : '') + '">1. Crew Done</span>';
+      h += '<span class="dpc-fustep' + (cHappy ? ' ok' : cFix ? ' bad' : coObj.client_notice_sent_at ? ' hi' : '') + '">2. Client Happy' + (coObj.client_rating ? ' (' + coObj.client_rating + '/5)' : '') + '</span>';
+      h += '<span class="dpc-fustep' + (qaOk ? ' ok' : qaBad ? ' bad' : '') + '">3. Operator QA &amp; Pay</span>';
+      h += '</div>';
+      if (coObj.client_response_note) {
+        h += '<div class="dpc-dloop-notes dpc-dloop-clientnote"><strong>Client closeout note:</strong> ' + esc(coObj.client_response_note) + '</div>';
+      }
+      h += '<div class="dpc-fuacts">';
+      if (!cHappy) {
+        h += '<button type="button" class="dpc-btn dpc-btn-xs" data-dpc-dloop="closeout-client"' + (busy.coClient ? ' disabled' : '') + '>' + (busy.coClient ? 'Sending...' : 'Send client happy check') + '</button>';
+      }
+      if (!qaOk) {
+        h += '<button type="button" class="dpc-btn dpc-btn-xs dpc-btn-ok" data-dpc-dloop="closeout-qa-ok"' + (busy.coQa ? ' disabled' : '') + '>' + (busy.coQa ? 'Approving...' : 'Approve QA &amp; release pay') + '</button>';
+      }
+      h += '</div></div>';
+    }
+    h += '</section>';
     return h;
   }
 
@@ -7440,6 +7473,38 @@
       }, function (err) {
         state.dloop.busy[jobId].waive = false;
         setMsg(false, (err && err.message) || 'Could not skip site check.');
+      });
+      return true;
+    }
+    if (act === 'closeout-client') {
+      state.dloop.busy[jobId].coClient = true;
+      paintDeliveryLoop();
+      Promise.resolve().then(function () {
+        return global.opsPost('job_closeout_send_client_check', { job_id: jobId });
+      }).then(function (r) {
+        state.dloop.busy[jobId].coClient = false;
+        if (state.row && state.row.board && r.closeout) state.row.board.closeout = r.closeout;
+        var ch = (r.channels_sent && r.channels_sent.length) ? r.channels_sent.join(' + ').toUpperCase() : 'link ready';
+        setMsg(true, 'Client happy check sent (' + ch + ').');
+      }, function (err) {
+        state.dloop.busy[jobId].coClient = false;
+        setMsg(false, (err && err.message) || 'Could not send client happy check.');
+      });
+      return true;
+    }
+    if (act === 'closeout-qa-ok') {
+      state.dloop.busy[jobId].coQa = true;
+      paintDeliveryLoop();
+      Promise.resolve().then(function () {
+        return global.opsPost('job_closeout_operator_qa', { job_id: jobId, decision: 'approved' });
+      }).then(function (r) {
+        state.dloop.busy[jobId].coQa = false;
+        if (state.row && state.row.board && r.closeout) state.row.board.closeout = r.closeout;
+        setMsg(true, 'Operator QA approved. Trade pay and final invoice unlocked.');
+        paintList();
+      }, function (err) {
+        state.dloop.busy[jobId].coQa = false;
+        setMsg(false, (err && err.message) || 'Could not approve QA.');
       });
       return true;
     }
@@ -7555,7 +7620,7 @@
       '[data-dpc-deliv-cal],[data-dpc-install],[data-dpc-sched-toggle],' +
       '[data-dpc-deliv-sight],[data-dpc-deliv-unsight],[data-dpc-deliv-confirm],[data-dpc-deliv-edit],[data-dpc-deliv-retry],[data-dpc-box-open],[data-dpc-box-edit],' +
       '[data-dpc-rep-goto],[data-dpc-rep-confirm],[data-dpc-rep-reject],[data-dpc-rep-retry],[data-dpc-rep-dismiss],[data-dpc-rep-dismiss-all],[data-dpc-sug-accept],[data-dpc-sug-dismiss],[data-dpc-sug-retry],' +
-      '[data-dpc-tray-clear],[data-dpc-tray-clear-go],[data-dpc-tray-clear-no],[data-dpc-tray-confirm],[data-dpc-tray-reject],[data-dpc-tray-assign],[data-dpc-tray-put],[data-dpc-tray-hide],[data-dpc-tray-hide-go],[data-dpc-tray-hide-no],' +
+      '[data-dpc-tray-reconcile],[data-dpc-tray-clear],[data-dpc-tray-clear-go],[data-dpc-tray-clear-no],[data-dpc-tray-confirm],[data-dpc-tray-reject],[data-dpc-tray-assign],[data-dpc-tray-put],[data-dpc-tray-hide],[data-dpc-tray-hide-go],[data-dpc-tray-hide-no],' +
       '[data-dpc-v2],[data-dpc-mat-clear],[data-dpc-mat-retry],[data-dpc-order-pdf],[data-dpc-mail],[data-dpc-mail-toggle],[data-dpc-mail-goto],' +
       '[data-dpc-file-vis],[data-dpc-files-all]') : null;
     if (!t || t.disabled) return;
@@ -7699,6 +7764,24 @@
     } else if ((id = t.getAttribute('data-dpc-rep-retry') || t.getAttribute('data-dpc-sug-retry'))) {
       var r = e && e.msg[id] && e.msg[id].retry;
       if (r) repPress(jobId, r.kind, id, r.extra);
+    } else if (t.hasAttribute('data-dpc-tray-reconcile')) {
+      tray.reconciling = true;
+      tray.msg = null;
+      paintTray();
+      Promise.resolve().then(function () {
+        return global.opsPost('dispatch_v2_replies_reconcile', { days: 14 });
+      }).then(function (r) {
+        tray.reconciling = false;
+        tray.msg = {
+          ok: true,
+          text: 'Reconciled ' + (r.scanned || 0) + ' emails: ' + (r.matched || 0) + ' matched, ' + (r.needs_confirmation || 0) + ' to confirm, ' + (r.hidden_noise || 0) + ' promo/lead hidden.'
+        };
+        loadTray();
+      }, function (err) {
+        tray.reconciling = false;
+        tray.msg = { ok: false, text: (err && err.message) || 'Could not reconcile emails.' };
+        paintTray();
+      });
     } else if (t.hasAttribute('data-dpc-tray-clear')) {
       tray.clearAsk = true;
       tray.msg = null;

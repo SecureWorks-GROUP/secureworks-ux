@@ -67,6 +67,8 @@ No build step. Plain ES modules, served as they are by GitHub Pages.
   `js/ui/icons.js` the icon set. `js/ui/logo.js` the SecureWorks Group logo.
   `js/ui/paybits.js` pieces the pay screens share (done screen, server money
   rows, signature pad, stars).
+  `js/ui/workpack.js` the Work pack row on a fencing job (ops-api
+  `my_installer_work_pack`, saved as a PDF; every figure is the server's).
 - `js/lib/roster.js` shared reads for the manager screens (everyone's
   bookings, people, days off), keeping only the fields those screens draw.
 - `js/screens/` one file per screen. `main.js` maps routes to screens.

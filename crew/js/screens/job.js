@@ -18,6 +18,7 @@ import {
 import { clockOn, openClockOff, useElapsed } from './clock.js';
 import { markOnTheWay, lockIn, openCantMakeIt, wasDeclined, bookingStatus } from './bookings.js';
 import { fmtHrs, shortName } from './words.js';
+import { WorkPackRow } from '../ui/workpack.js';
 
 const TABS = [['overview', 'Overview'], ['scope', 'Scope'], ['photos', 'Photos'], ['notes', 'Notes'], ['files', 'Files']];
 const WORKED = ['complete', 'completed', 'submitted', 'verified'];
@@ -265,6 +266,7 @@ function Overview({ jobId, job, data, vertical, user, crew, myRows, onJob, viewO
         <${KV} k="Stage" v=${stage[1] || 'Not set'} />
         <${KV} k="Booked" v=${booked || 'Not booked yet'} />
         <${KV} k="Crew" v=${crewWords || 'Nobody yet'} onClick=${() => openCrew(jobId)} />
+        ${vertical === 'fencing' && !viewOnly && (onJob || user.office || (user.managed || []).includes('fencing')) ? html`<${WorkPackRow} jobId=${jobId} job=${job} />` : null}
         ${siteNotes ? (siteNotes.length > 34 ? html`<div class="jr-stack"><span class="k">Site notes</span><span class="v">${siteNotes}</span></div>` : html`<${KV} k="Site notes" v=${siteNotes} />`) : null}
         ${(data.purchaseOrders || []).length ? html`<${KV} k="Materials" v=${`${data.purchaseOrders.length} ${data.purchaseOrders.length === 1 ? 'order' : 'orders'} · ${data.purchaseOrders.map((p) => { const when = p.confirmed_delivery_date || p.delivery_date; const mode = p.fulfilment === 'pickup' ? 'Pickup' : 'Delivery'; return `${p.supplier_name || p.contact_name || 'Supplier'}${when ? ' (' + mode + ' ' + fmtDate(when) + ')' : p.fulfilment === 'pickup' ? ' (Pickup)' : ''}`; }).slice(0, 2).join(', ')}`} onClick=${() => (onOpenTab ? onOpenTab('files') : go(`/job/${jobId}?tab=files`, { replace: true }))} />` : null}
         ${data.delivery_plan && (data.delivery_plan.drop_zone || data.delivery_plan.drop_zone_note) ? html`<${KV} k="Drop zone" v=${[String(data.delivery_plan.drop_zone || '').replace(/_/g, ' '), data.delivery_plan.drop_zone_note].filter(Boolean).join(' - ')} onClick=${() => (onOpenTab ? onOpenTab('files') : go(`/job/${jobId}?tab=files`, { replace: true }))} />` : null}

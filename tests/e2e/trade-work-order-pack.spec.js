@@ -39,17 +39,24 @@ function wire(page, state) {
 test.describe('Trade app: open my work order PDF', () => {
   test.use({ persona: 'installer' });
 
-  test('the button reads the trade\'s own pack for this job and opens it', async ({ appPage: page, context }) => {
+  test('the button reads the trade\'s own pack for this job and opens it', async ({ appPage: page }) => {
     const state = { calls: [] };
     await wire(page, state);
     await signIn(page, PERSONAS.installer);
     await page.evaluate((jobId) => window.openJobReport(jobId, 'asn-1'), JOB);
+    // Stand in for the new tab, so the check does not hang on how a headless
+    // browser reports a tab sent to a blob address.
+    await page.evaluate(() => {
+      window.__woTabs = [];
+      window.open = () => { const tab = { closed: false, location: { href: 'about:blank' }, close() { this.closed = true; } }; window.__woTabs.push(tab); return tab; };
+    });
     const box = page.locator('[data-work-order-pack]').first();
     await expect(box).toBeVisible();
-    const popup = context.waitForEvent('page');
     await box.locator('[data-work-order-pack-btn]').click();
-    const tab = await popup;
-    await expect.poll(() => tab.url()).toMatch(/^blob:/);
+    await expect.poll(() => page.evaluate(() => window.__woTabs.map((t) => t.location.href))).toEqual([expect.stringMatching(/^blob:/)]);
+    // The PDF bytes the tab is sent to are the ones the server returned.
+    const head = await page.evaluate(async () => (await (await fetch(window.__woTabs[0].location.href)).text()).slice(0, 8));
+    expect(head).toBe('%PDF-1.4');
     expect(state.calls).toEqual([{ method: 'GET', job_id: JOB }]);
     await expect(box.locator('[data-work-order-pack-msg]')).toHaveText('');
   });

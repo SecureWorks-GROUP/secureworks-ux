@@ -13868,6 +13868,7 @@
     var viewOnly = isForeignCrewJob(data);
     var h = '';
 
+    h += workOrderPackButtonHTML(data);
     h += renderTradeJobWorkOrder(data);
     h += renderGroupWorkOrderSlot(data);
     h += renderQuotePacks(data);
@@ -14525,6 +14526,7 @@
     // → what was sold (quote writing, price-free) → build spec → work order
     // lines → videos → materials. Quote-pack / compact WO rates stay office-only.
     h += renderTradeInstructions(data);
+    h += workOrderPackButtonHTML(data);
     h += renderTradeJobWorkOrder(data);
     h += renderGroupWorkOrderSlot(data);
     h += renderQuotePacks(data);
@@ -17014,6 +17016,69 @@
     return h;
   }
 
+  // <trade-work-order-pack>
+  // The trade's own work order PDF (Marnin, 8 Dec 2026: "trades should be
+  // able to view work orders"). ops-api my_work_order_pack draws it fresh
+  // from the records for the signed-in trade only (their own work orders and
+  // the job's shared one, never another trade's); the server decides access
+  // and says why when there is nothing to show. Read only.
+  var WORK_ORDER_PACK_REFUSALS = {
+    no_approved_work_order: 'There is no approved work order on this job yet.',
+    work_order_amount_missing: 'The office has not set the work order amount yet.',
+    work_order_pack_off: 'Work order PDFs are not switched on yet.',
+    not_allocated: 'You are not on this job, so there is no work order for you.'
+  };
+  function workOrderPackRefusalText(err) {
+    // A 403 carries access_denied on err.code; the server's own code is on the body.
+    var code = (err && ((err.body && err.body.code) || err.code)) || '';
+    if (WORK_ORDER_PACK_REFUSALS[code]) return WORK_ORDER_PACK_REFUSALS[code];
+    return (err && err.message) ? String(err.message) : 'Could not open the work order. Try again.';
+  }
+  function workOrderPackButtonHTML(data) {
+    if (!data || !data.job || !data.job.id || isForeignCrewJob(data)) return '';
+    var id = esc(String(data.job.id));
+    return '<div class="detail-section" data-work-order-pack="' + id + '" style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">'
+      + '<button type="button" class="btn" data-work-order-pack-btn onclick="openWorkOrderPack(\'' + id + '\', this)" style="min-height:44px;font-weight:600">Open my work order (PDF)</button>'
+      + '<div data-work-order-pack-msg style="font-size:12px;color:var(--sw-text-sec)"></div>'
+      + '</div>';
+  }
+  function workOrderPackBlobUrl(b64) {
+    var bin = atob(b64);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  }
+  window.openWorkOrderPack = function openWorkOrderPack(jobId, btn) {
+    var box = btn && btn.closest ? btn.closest('[data-work-order-pack]') : null;
+    var msg = box ? box.querySelector('[data-work-order-pack-msg]') : null;
+    if (msg) msg.textContent = 'Opening your work order...';
+    if (btn) btn.disabled = true;
+    // Open the tab now, inside the tap, so a phone does not block it.
+    var win = null;
+    try { win = window.open('', '_blank'); } catch (e) { win = null; }
+    return api('my_work_order_pack', { job_id: jobId }, null, { preserveSessionOnAuthFailure: true }).then(function(res) {
+      if (!res || !res.pdf_base64) throw new Error('The work order came back empty. Try again.');
+      var url = workOrderPackBlobUrl(res.pdf_base64);
+      if (win && !win.closed) {
+        win.location.href = url;
+      } else {
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = res.file_name || 'Work order.pdf';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      if (msg) msg.textContent = '';
+    }).catch(function(err) {
+      if (win && !win.closed) { try { win.close(); } catch (e) {} }
+      if (msg) msg.textContent = workOrderPackRefusalText(err);
+    }).then(function() {
+      if (btn) btn.disabled = false;
+    });
+  };
+  // </trade-work-order-pack>
+
   // <restoration-book-visit>
   // Owner, 20 Nov 2026: a new restoration job is not booked for the day it
   // comes in. The trade is put on it with no date, calls the client, and books
@@ -17108,6 +17173,7 @@
     var container = document.getElementById('reportContent');
     container.innerHTML = '<div style="padding:0 0 12px"><button onclick="showView(\'myJobs\')" style="display:flex;align-items:center;gap:6px;background:none;border:none;color:var(--sw-mid);font-size:14px;font-weight:600;padding:8px 0;margin-bottom:4px;cursor:pointer;min-height:44px;">&larr; Back to Jobs</button>' +
       '<div id="restorationBookVisit">' + restorationBookVisitHTML(data) + '</div>' +
+      '<div id="tradeWorkOrderPack">' + workOrderPackButtonHTML(data) + '</div>' +
       '<div id="restorationSecureScan">' + restorationSecureScanCardHTML(data) + '</div>' +
       '<div id="makesafeReattendBar">' + makesafeReattendBarHTML(data) + '</div>' +
       '<div id="makesafeCancelBar">' + makesafeCancelBarHTML(data) + '</div>' +

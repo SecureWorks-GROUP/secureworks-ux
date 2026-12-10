@@ -410,6 +410,24 @@ date (today on) and an optional start time, posted to ops-api
 booking is the office's to move, so the card then disappears. Guard:
 `tests/e2e/trade-restoration-book-visit.spec.js`.
 
+## On-site client waiver (`modules/trade-job-waiver.js`)
+
+Owner, 9 Dec 2026: the client signs a waiver on the trade's phone. A "Client
+waiver" card (`// <trade-job-waiver>` in `trade.html`) sits on the make-safe /
+restoration report screen and on any assigned job's Work tab; "Get it signed"
+opens the sheet: pick one of the server's four templates (ops-api
+`job_waivers` GET, which also lists what is already signed), the client reads
+the wording, types their name, ticks and signs, and Save posts
+`submit_job_waiver` (secureworks-backend `job_waivers.ts`), which files the
+signed PDF on the job. The app never words a waiver itself: the clauses shown
+are the server's. Nothing is emailed, texted or queued offline; a failure says
+"Not saved" in words and a retry reuses the same `request_id`, so the server
+files one copy. Rules live in the pure `TradeJobWaiverCore` between
+`// <trade-job-waiver-core>` sentinels. Guards: `npm run test:trade-job-waiver`
+(in `test:e2e`) and `tests/e2e/trade-job-waiver.spec.js`; the template fixture
+`tests/fixtures/job-waiver-templates.json` is a copy of the backend's, so
+refresh it when the wording changes.
+
 ## Add job photos page (`job-photos.html`)
 
 One job's photo upload from a link (`job-photos.html?jobId=<job uuid>`), for a

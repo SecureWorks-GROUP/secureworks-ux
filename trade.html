@@ -37,6 +37,7 @@
   <script src="modules/trade-group-invoice.js?v=signoff-20261119b"></script>
   <script src="modules/trade-invoice-running-draft.js?v=draft-line-edit-20261102"></script>
   <script src="modules/trade-daily-hours-nudge.js?v=20261024"></script>
+  <script src="modules/trade-job-waiver.js?v=20261209"></script>
   <!-- The accepted crew scope of works of a Scope Engine job, as the trade view sends it (Scope tab). -->
   <script src="modules/sealed-crew-scope.js?v=accepted-20261112"></script>
 
@@ -14582,6 +14583,9 @@
     // 5. Variation request
     h += renderEnhancedVariation(data, phase);
 
+    // 5b. On-site client waiver (signed on this phone, filed on the job)
+    if (getMyAssignment(data)) h += jobWaiverCardHTML(data);
+
     // 6. Crew is the roster panel above the tabs — not repeated here.
 
     // 7. Site notes from the office (compact — no card if empty)
@@ -17169,12 +17173,36 @@
   }
   // </restoration-securescan-link>
 
+  // <trade-job-waiver>
+  // On-site client waiver (secureworks-backend ops-api job_waivers /
+  // submit_job_waiver). The sheet lives in modules/trade-job-waiver.js; the
+  // server checks the trade is on the job and files the signed PDF. Nothing is
+  // emailed, texted or queued offline.
+  var JOB_WAIVER_CLOSED = { cancelled: 1, deleted: 1, archived: 1 };
+  function jobWaiverCardHTML(data) {
+    var job = data && data.job;
+    if (!job || !job.id || !window.TradeJobWaiver) return '';
+    if (JOB_WAIVER_CLOSED[String(job.status || '').toLowerCase()]) return '';
+    return window.TradeJobWaiver.cardHtml();
+  }
+  window.openJobWaiver = function openJobWaiver() {
+    var data = _currentJob;
+    if (!data || !data.job || !data.job.id || !window.TradeJobWaiver) return;
+    window.TradeJobWaiver.open({
+      jobId: data.job.id,
+      api: api,
+      onSaved: function() { toast('Waiver signed and filed on the job'); },
+    });
+  };
+  // </trade-job-waiver>
+
   function renderMakesafeReportDirect(data, limited) {
     var container = document.getElementById('reportContent');
     container.innerHTML = '<div style="padding:0 0 12px"><button onclick="showView(\'myJobs\')" style="display:flex;align-items:center;gap:6px;background:none;border:none;color:var(--sw-mid);font-size:14px;font-weight:600;padding:8px 0;margin-bottom:4px;cursor:pointer;min-height:44px;">&larr; Back to Jobs</button>' +
       '<div id="restorationBookVisit">' + restorationBookVisitHTML(data) + '</div>' +
       '<div id="tradeWorkOrderPack">' + workOrderPackButtonHTML(data) + '</div>' +
       '<div id="restorationSecureScan">' + restorationSecureScanCardHTML(data) + '</div>' +
+      '<div id="jobWaiverCard">' + jobWaiverCardHTML(data) + '</div>' +
       '<div id="makesafeReattendBar">' + makesafeReattendBarHTML(data) + '</div>' +
       '<div id="makesafeCancelBar">' + makesafeCancelBarHTML(data) + '</div>' +
       '<div id="makesafeWorkOrderDirect"></div>' +

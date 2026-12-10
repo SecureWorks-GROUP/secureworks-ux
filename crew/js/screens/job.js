@@ -272,6 +272,7 @@ function Overview({ jobId, job, data, vertical, user, crew, myRows, onJob, viewO
         ${reportJob
           ? html`<${KV} k=${reportLabel} v=${reportWords} onClick=${viewOnly ? null : () => go(`/job/${jobId}/report`)} />`
           : html`<${KV} k="Sign-off" v=${signoffWords} onClick=${canSignOff ? () => go(`/job/${jobId}/finish`) : null} />`}
+        ${onJob && !viewOnly && !['cancelled', 'lost', 'archived', 'deleted'].includes(String(job.status || '').toLowerCase()) ? html`<${KV} k="Client waiver" v="Get it signed" onClick=${() => go(`/job/${jobId}/waiver`)} />` : null}
       </div>
     <//>
 

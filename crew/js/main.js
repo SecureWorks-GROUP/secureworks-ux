@@ -38,6 +38,7 @@ const lazy = {
   board: () => import('./screens/board.js').then((m) => m.Board),
   charges: () => import('./screens/charges.js').then((m) => m.Charges),
   sitecheck: () => import('./screens/sitecheck.js').then((m) => m.SiteCheck),
+  waiver: () => import('./screens/waiver.js').then((m) => m.Waiver),
   qa: () => import('./screens/qa.js').then((m) => m.OperatorQa)
 };
 const loaded = {};
@@ -74,6 +75,7 @@ function pick(route) {
     if (c === 'roof') return html`<${Lazy} key=${route.key} name="roof" jobId=${b} />`;
     if (c === 'service') return html`<${Lazy} key=${route.key} name="service" jobId=${b} />`;
     if (c === 'site-check') return html`<${Lazy} key=${route.key} name="sitecheck" jobId=${b} />`;
+    if (c === 'waiver') return html`<${Lazy} key=${route.key} name="waiver" jobId=${b} />`;
     if (c === 'qa') return html`<${Lazy} key=${route.key} name="qa" jobId=${b} />`;
     return html`<${Job} key=${'job:' + b} jobId=${b} tab=${route.query.tab} />`;
   }
@@ -99,7 +101,7 @@ function pick(route) {
   return html`<${Today} key="today" />`;
 }
 // Screens that take the whole phone: one job to finish, no tabs underneath.
-const FOCUS = ['finish', 'report', 'roof', 'service', 'receipt', 'group', 'site-check', 'qa'];
+const FOCUS = ['finish', 'report', 'roof', 'service', 'receipt', 'group', 'site-check', 'qa', 'waiver'];
 const TAB_OF = { today: 'today', schedule: 'schedule', team: 'schedule', jobs: 'jobs', job: 'jobs', board: 'jobs', pay: 'pay', profile: 'profile', me: 'profile' };
 
 function Nav({ route }) {
@@ -156,7 +158,7 @@ async function boot() {
   const forced = window.CREW_CONFIG.forceDemo;
   if (params.has('demo') || forced) {
     const demo = await import('./demo/server.js');
-    await Promise.all([import('./demo/extra-pay.js'), import('./demo/extra-reports.js'), import('./demo/extra-manager.js'), import('./demo/extra-yearpdf.js')]);
+    await Promise.all([import('./demo/extra-pay.js'), import('./demo/extra-reports.js'), import('./demo/extra-manager.js'), import('./demo/extra-yearpdf.js'), import('./demo/extra-waiver.js')]);
     if (params.get('now')) setNow(new Date(params.get('now')));
     const persona = params.get('demo') || local.get('demoPersona', '') || (forced === true ? 'crew' : forced) || 'crew';
     local.set('demoPersona', persona);

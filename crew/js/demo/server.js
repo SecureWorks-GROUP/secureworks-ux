@@ -174,18 +174,23 @@ export function createDemoServer(persona) {
       if (!onJob(b.job_id)) fail(403, { error: 'You need to be on this job to request a variation.', code: 'variation_requires_assignment' });
       return { success: true, auto_approved: false, variation_number: 1, message: 'Variation sent to the office for approval.' };
     },
+    // Mirrors ops-api self_book_job (secureworks-backend trade_self_booking.ts).
     self_book_job(p, b) {
       if (!db.flags.selfBooking) fail(409, { ok: false, code: 'self_booking_disabled', error: 'Booking yourself ahead is not switched on yet.' });
-      const j = db.job(b.job_id); if (!j) fail(404, { ok: false, code: 'self_allocate_job_not_found', error: 'That job could not be found.' });
-      if (['complete', 'completed', 'invoiced', 'archived', 'cancelled', 'lost', 'draft', 'quoted'].includes(j.status)) fail(409, { ok: false, code: 'self_book_job_not_open', error: 'That job is not open for booking.' });
-      const bookings = (b.dates || [b.work_date]).map((d) => {
+      const dates = [...new Set(b.dates || [])].sort();
+      if (!dates.length) fail(400, { ok: false, code: 'self_book_dates_required', error: 'Pick the day or days you will be on this job.' });
+      if (dates.some((d) => d < todayISO())) fail(400, { ok: false, code: 'self_book_past_date', error: 'That day has passed. Add a day you already worked from your invoice.' });
+      if (dates.some((d) => d > addDays(todayISO(), 180))) fail(400, { ok: false, code: 'self_book_too_far_ahead', error: 'You can book up to 180 days ahead. Ask the office for a later day.' });
+      const j = db.job(b.job_id); if (!j) fail(404, { ok: false, code: 'self_book_job_not_found', error: 'We could not find that job in your company.' });
+      if (['lead', 'new', 'draft', 'quoted', 'lost', 'cancelled'].includes(j.status)) fail(409, { ok: false, code: 'self_book_job_not_open', error: `${j.job_number} is a ${j.status} job, so you cannot add yourself to it. Ask the office.` });
+      const booked = dates.map((d) => {
         const ex = db.assignments.find((a) => a.job_id === j.id && a.user_id === me.id && a.scheduled_date === d);
-        if (ex && live(ex)) return { work_date: d, mode: 'existing', assignment: ex };
-        if (ex) { ex.status = 'confirmed'; return { work_date: d, mode: 'revived', assignment: ex }; }
-        const a = { id: db.id('a'), job_id: j.id, user_id: me.id, scheduled_date: d, start_time: null, status: 'confirmed', role: 'lead_installer', assignment_type: 'install', is_lead: false, self_made: true, clocked_on_at: null, clocked_off_at: null, started_at: null, completed_at: null, hours_worked: null, break_minutes: 0, notes: 'Added themselves in the app' };
-        db.assignments.push(a); return { work_date: d, mode: 'created', assignment: a };
+        if (ex && live(ex)) return { date: d, assignment_id: ex.id, mode: 'existing' };
+        if (ex) { ex.status = 'confirmed'; ex.self_made = true; return { date: d, assignment_id: ex.id, mode: 'created' }; }
+        const a = { id: db.id('a'), job_id: j.id, user_id: me.id, scheduled_date: d, start_time: null, status: 'confirmed', role: 'lead_installer', assignment_type: 'install', is_lead: false, self_made: true, clocked_on_at: null, clocked_off_at: null, started_at: null, completed_at: null, hours_worked: null, break_minutes: 0, notes: 'Booked themselves from the Crew app' };
+        db.assignments.push(a); return { date: d, assignment_id: a.id, mode: 'created' };
       });
-      return { ok: true, bookings };
+      return { ok: true, booked };
     },
     self_allocate_for_invoice(p, b) {
       const d = b.work_date || b.scheduled_date;
@@ -199,8 +204,9 @@ export function createDemoServer(persona) {
     self_unbook_job(p, b) {
       const a = db.assignments.find((x) => x.id === b.assignment_id && x.user_id === me.id);
       if (!a) fail(404, { ok: false, code: 'self_unbook_not_found', error: 'That booking could not be found.' });
-      if (!a.self_made) fail(403, { ok: false, code: 'self_unbook_not_self_made', error: 'The office booked you on this day. Ask them to change it.' });
-      if (a.clocked_on_at) fail(409, { ok: false, code: 'self_unbook_started', error: 'You have already clocked on for that day.' });
+      if (a.scheduled_date < todayISO()) fail(409, { ok: false, code: 'self_unbook_past_day', error: 'That day has passed. Ask the office to change it.' });
+      if (a.clocked_on_at) fail(409, { ok: false, code: 'self_unbook_started', error: 'You have already started this day. Ask the office to change it.' });
+      if (!a.self_made) fail(409, { ok: false, code: 'self_unbook_office_booked', error: 'The office booked you for this day. Tap Cannot make it, or ask the office.' });
       a.status = 'cancelled'; return { ok: true };
     },
 

@@ -91,10 +91,14 @@ thread's contract (secureworks-projects `job-profit/trade-app/contract.md`).
     this keeps the old app's behaviour so a trade in a dead spot can still
     clock on. Reverse: stop queueing clock events in `js/screens/clock.js`.
 
-15. **Three server switches stay off until Marnin turns them on.**
-    Opening a job you are not on, booking yourself ahead, typing your rate
-    (secureworks-backend `docs/trade-open-access-v1.md`). With them off the app
-    still works and says so in words.
+15. **Two server switches stay off until Marnin turns them on.**
+    Opening a job you are not on, and typing your rate. With them off the app
+    still works and says so in words. Booking yourself ahead is no longer a
+    switch: Jan, 11 Dec 2026, "any trade can put themselves on any job ... just
+    give it a confirm screen" (ops-api `self_book_job`, secureworks-backend
+    `docs/trade-self-booking-v1.md`). The confirm screen in `BookSheet` names
+    the job and every day before anything is saved. Reverse: show the old
+    one-tap "Add me" again and ask the office to book days ahead.
 
 ## Not built
 

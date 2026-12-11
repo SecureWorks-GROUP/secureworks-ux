@@ -698,7 +698,7 @@ function VariationSheet({ job, onClose }) {
 function scanNextStep(job) {
   const m = (job && job.metadata) || {};
   if (m.restoration_completion) return 'Completion recorded. Open it to check the photos or add more.';
-  if (m.restoration_setup) return 'Next: the completion visit. Answer a few questions out loud and take before and after photos.';
+  if (m.restoration_setup) return 'Next: the completion visit. Take the moisture readings, answer a few questions out loud, take before and after photos.';
   return 'Setup, check-ups and completion: take photos, talk as you go, get the client to sign. It all saves to this job.';
 }
 function ScanCard({ job }) {

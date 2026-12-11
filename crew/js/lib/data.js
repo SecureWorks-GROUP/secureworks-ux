@@ -84,6 +84,26 @@ export async function unbookMyself(assignmentId, jobId) {
   return { ok: true };
 }
 
+/**
+ * Restoration: the trade books the date of their own undated visit (ops-api
+ * book_restoration_visit; owner, 20 Nov 2026). The server checks everything:
+ * a restoration job they are on, a booking with no date yet, today to 120
+ * days ahead. Nobody is texted. A refusal comes back in words.
+ */
+export async function bookRestorationVisit(jobId, date, startTime) {
+  try {
+    const body = { job_id: jobId, date };
+    if (startTime) body.start_time = startTime;
+    const r = await api('book_restoration_visit', null, body);
+    if (!r || r.ok !== true) throw new ApiError((r && r.error) || 'The visit was not booked.', { status: 409, code: r && r.code, body: r });
+    silenceChanges();
+    invalidate('myjobs'); invalidate('job:' + jobId); invalidate('hours'); invalidate('team');
+    return { ok: true, date: r.date || date, start: r.start_time || startTime || null };
+  } catch (err) {
+    return { ok: false, message: friendly(err) };
+  }
+}
+
 /** Add a note to a job. Always office-only: nothing here goes to the customer. */
 export function noteBody(jobId, text, user) {
   return { jobId, text, userId: user.id, visibility: 'internal_only', eventType: 'site_note', metadata: { user_id: user.id, user_name: user.name } };

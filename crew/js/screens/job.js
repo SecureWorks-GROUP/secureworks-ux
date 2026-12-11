@@ -4,7 +4,7 @@
 import { html, cx, useEffect, useMemo, useState } from '../lib/h.js';
 import { api, apiText, ghl, ApiError, friendly } from '../lib/api.js';
 import { useQuery, useStore, local, invalidate } from '../lib/store.js';
-import { useJob, jobStub, bookMyself, unbookMyself, noteBody, optimisticNote, useMyBookings } from '../lib/data.js';
+import { useJob, jobStub, bookMyself, unbookMyself, bookRestorationVisit, noteBody, optimisticNote, useMyBookings } from '../lib/data.js';
 import { go, back } from '../lib/router.js';
 import { todayISO, addDays, mondayOf, fmtDay, fmtDow, fmtDom, fmtDate, fmtTs, fmtRelDay } from '../lib/dates.js';
 import {
@@ -167,6 +167,14 @@ function useFoot({ job, jobId, clock, myRows, today, closed, vertical, viewOnly,
       ${canFinish ? strong('Start sign-off', toFinish) : reportDue ? strong('Fill in the report', toReport) : null}`;
   }
   if (closed) return null;
+  // <restoration-book-visit> A restoration job comes in with the trade on it
+  // and no date. They ring the client and book the day here. Once dated, the
+  // office moves it.
+  const undated = vertical === 'restoration' && !viewOnly && !myRows.some((r) => r.date && r.date >= today) && myRows.find((r) => !r.date);
+  if (undated) {
+    return html`<div class="jr-footline"><span><b>No day set yet.</b> Ring the client, then book the visit.</span></div>
+      ${strong('Book the visit', () => openBookVisit(jobId, job))}`;
+  }
   if (ahead && ahead.status === 'scheduled' && !wasDeclined(ahead.id)) {
     const b = { ...ahead, jobId, job, mine: true };
     return html`<div class="jr-footline"><span><b>The office booked you for ${fmtDay(ahead.date)}.</b> Can you do it?</span></div>
@@ -209,6 +217,43 @@ function BookSheet({ jobId, job, taken, onClose }) {
         </button>`)}
       </div>
       <${Button} kind="quiet" onClick=${() => { setPast(!past); setPicked([]); }}>${past ? 'Pick days coming up' : 'I already worked on this job'}<//>
+    </div>
+  <//>`;
+}
+
+// ------------------------------------------------- restoration visit ----
+export const VISIT_DAYS_AHEAD = 120;
+export function openBookVisit(jobId, job) {
+  openOverlay((close) => html`<${BookVisitSheet} jobId=${jobId} job=${job} onClose=${close} />`);
+}
+function BookVisitSheet({ jobId, job, onClose }) {
+  const today = todayISO();
+  const last = addDays(today, VISIT_DAYS_AHEAD);
+  const quick = Array.from({ length: 14 }, (_, i) => addDays(today, i));
+  const [day, setDay] = useState('');
+  const [other, setOther] = useState(false);
+  const [start, setStart] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async (shut) => {
+    setBusy(true);
+    const r = await bookRestorationVisit(jobId, day, start);
+    setBusy(false);
+    if (!r.ok) { toast(r.message, { kind: 'bad', ms: 6000 }); return; }
+    toast(`Visit booked for ${fmtDay(r.date)}${r.start ? ', ' + r.start : ''}.`, { kind: 'ok' });
+    buzz([12, 40, 20]);
+    shut();
+  };
+  return html`<${Sheet} title="Book the visit" sub=${`${jobTitle(job)}. Pick the day you agreed with the client. It goes on the office calendar. Nobody is texted.`} onClose=${onClose}
+    foot=${(shut) => html`<${Button} block busy=${busy} disabled=${!day} data-book-visit-save onClick=${() => save(shut)}>${day ? `Book ${fmtRelDay(day) === 'Today' ? 'today' : fmtDay(day)}` : 'Pick a day'}<//>`}>
+    <div class="stack" data-book-visit>
+      <div class="daypicks">
+        ${quick.map((d) => html`<button type="button" key=${d} class=${cx('daypick', d === today && 'today')} aria-pressed=${String(day === d && !other)} onClick=${() => { buzz(6); setOther(false); setDay(d); }}>
+          <span class="dow">${d === today ? 'Today' : fmtDow(d)}</span><span class="dom">${fmtDom(d)}</span>
+        </button>`)}
+      </div>
+      <${Button} kind="quiet" onClick=${() => { setOther(!other); setDay(''); }}>${other ? 'Pick from the next two weeks' : 'A later day'}<//>
+      ${other ? html`<${Field} label="Day of the visit" hint=${`Up to ${fmtDay(last)}.`}><input class="input" type="date" data-book-visit-date min=${today} max=${last} value=${day} onInput=${(e) => { const v = e.currentTarget.value; setDay(v && v >= today && v <= last ? v : ''); }} /><//>` : null}
+      <${Field} label="Start time (if agreed)"><input class="input" type="time" step="300" data-book-visit-start value=${start} onInput=${(e) => setStart(e.currentTarget.value)} /><//>
     </div>
   <//>`;
 }

@@ -187,6 +187,21 @@ export function createDemoServer(persona) {
       });
       return { ok: true, bookings };
     },
+    book_restoration_visit(p, b) {
+      const j = db.job(b.job_id); if (!j) fail(404, { ok: false, code: 'job_not_found', error: 'That job could not be found.' });
+      const resto = (j.metadata || {}).makesafe_job_family === 'restoration' || /^SWRESTO-/i.test(j.job_number || '');
+      if (!resto) fail(409, { ok: false, code: 'not_restoration', error: 'Only a restoration visit is booked here.' });
+      const d = String(b.date || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) fail(400, { ok: false, code: 'date_invalid', error: 'Give the visit date as YYYY-MM-DD.' });
+      if (d < todayISO()) fail(400, { ok: false, code: 'date_in_past', error: 'The visit date cannot be before today.' });
+      if (d > addDays(todayISO(), 120)) fail(400, { ok: false, code: 'date_too_far', error: 'The visit date must be within 120 days.' });
+      const rows = db.assignments.filter((a) => a.job_id === j.id && mine(a));
+      if (!rows.length) fail(403, { ok: false, code: 'not_on_job', error: 'You are not on this job.' });
+      const undated = rows.filter((a) => !a.scheduled_date);
+      if (!undated.length) fail(409, { ok: false, code: 'nothing_to_book', error: 'This visit is already booked. To change it, ask the office.' });
+      for (const a of undated) { a.scheduled_date = d; a.start_time = b.start_time || null; a.status = 'confirmed'; }
+      return { ok: true, job_number: j.job_number, date: d, start_time: b.start_time || null, end_time: null, bookings: undated.map((a) => ({ id: a.id, user_id: a.user_id, scheduled_date: d })) };
+    },
     self_allocate_for_invoice(p, b) {
       const d = b.work_date || b.scheduled_date;
       if (d > todayISO()) fail(400, { ok: false, code: 'self_allocate_future_date', error: 'You can only add yourself for a day you have already worked (today or earlier).' });

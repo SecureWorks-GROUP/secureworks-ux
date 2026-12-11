@@ -1499,10 +1499,15 @@ booked crew (`trade_job_detail` crew), never typed. Check:
 `node tests/unit/crew-old-app-lines.test.mjs`. `?demo` runs it on
 made-up data with no network (`crew/js/demo/`), and that is what
 `tests/e2e/crew-*.spec.js` drive (every screen at 360, 390 and 430 wide).
-Three behaviours depend on ops-api switches that ship off (secureworks-backend
-`docs/trade-open-access-v1.md`): opening a job you are not on, booking yourself
-ahead, and typing your rate; with a switch off the app falls back in words,
-never with an error. `pr-check.yml` runs `tidy` on every changed `.html`, so
+Booking yourself on any job (Jan, 11 Dec 2026) is ops-api `self_book_job` /
+`self_unbook_job` (secureworks-backend `docs/trade-self-booking-v1.md`): pick
+days today or up to 180 days ahead in `BookSheet` (`crew/js/screens/job.js`),
+then a confirm screen ("Book yourself on this job?") that names the job and
+every day; only "Yes, book me" writes. Never book from a tap without that
+screen. An older ops-api without the action falls back to today only, in words.
+Two behaviours still depend on ops-api switches that ship off: opening a job
+you are not on, and typing your rate; with a switch off the app falls back in
+words, never with an error. Guard: `tests/e2e/crew-book-any-job.spec.js`. `pr-check.yml` runs `tidy` on every changed `.html`, so
 keep only real pages under `crew/` (design canvases with custom elements fail it).
 
 ## Maintaining this file

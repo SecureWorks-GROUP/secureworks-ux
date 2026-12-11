@@ -194,29 +194,61 @@ function useFoot({ job, jobId, clock, myRows, today, closed, vertical, viewOnly,
 export function openBook(jobId, job, myRows = []) {
   openOverlay((close) => html`<${BookSheet} jobId=${jobId} job=${job} taken=${new Set(myRows.map((r) => r.date))} onClose=${close} />`);
 }
+// Any trade books themselves on any job, on the days they pick (Jan, 11 Dec
+// 2026: "assign themselves to it, and assign the booking date ... just give it a
+// confirm screen"). Pick the days, then check them on the confirm screen; only
+// "Yes, book me" writes anything (ops-api self_book_job, caller only).
+export const BOOK_MAX_DAYS_AHEAD = 180;
 function BookSheet({ jobId, job, taken, onClose }) {
   const today = todayISO();
   const [picked, setPicked] = useState(() => (taken.has(today) ? [] : [today]));
   const [past, setPast] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [other, setOther] = useState('');
   const days = past ? Array.from({ length: 14 }, (_, i) => addDays(today, -(i + 1))) : Array.from({ length: 14 }, (_, i) => addDays(today, i));
+  const lastDay = addDays(today, BOOK_MAX_DAYS_AHEAD);
   const toggle = (d) => { buzz(6); setPicked((p) => (p.includes(d) ? p.filter((x) => x !== d) : [...p, d])); };
+  const addOther = (d) => {
+    setOther(d);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d >= today && d <= lastDay && !taken.has(d)) setPicked((p) => (p.includes(d) ? p : [...p, d]));
+  };
+  const sorted = [...picked].sort();
+  const extra = sorted.filter((d) => !days.includes(d));
   const save = async (shut) => {
     setBusy(true);
-    const r = await bookMyself(jobId, picked);
+    const r = await bookMyself(jobId, sorted);
     setBusy(false);
     if (r.message) toast(r.message, { kind: r.ok ? '' : 'bad', ms: 6000 });
-    if (r.ok) { if (!r.message) toast(picked.length === 1 ? `You are on ${jobTitle(job)}, ${fmtRelDay(picked[0]).toLowerCase()}.` : `You are on ${jobTitle(job)} for ${picked.length} days.`, { kind: 'ok' }); buzz([12, 40, 20]); shut(); }
+    if (r.ok) { if (!r.message) toast(sorted.length === 1 ? `You are on ${jobTitle(job)}, ${fmtRelDay(sorted[0]).toLowerCase()}.` : `You are on ${jobTitle(job)} for ${sorted.length} days.`, { kind: 'ok' }); buzz([12, 40, 20]); shut(); }
   };
-  return html`<${Sheet} title="Which days?" sub=${`${jobTitle(job)}. It goes on the office calendar. The customer is not texted.`} onClose=${onClose}
-    foot=${(shut) => html`<${Button} block busy=${busy} disabled=${!picked.length} onClick=${() => save(shut)}>${picked.length > 1 ? `Add me for ${picked.length} days` : 'Add me'}<//>`}>
+  if (confirming) {
+    const where = jobAddress(job) || jobTitle(job);
+    return html`<${Sheet} title="Book yourself on this job?" sub="Check the job and the days. Nothing is saved until you say yes." onClose=${onClose}
+      foot=${(shut) => html`<div class="jr-footbtns"><${Button} kind="line" disabled=${busy} onClick=${() => setConfirming(false)}>Change days<//><${Button} busy=${busy} onClick=${() => save(shut)}>Yes, book me<//></div>`}>
+      <div class="stack">
+        <div class="card">
+          <${KV} k="Job" v=${[job && job.job_number, where].filter(Boolean).join(' · ')} />
+          ${job && job.client_name ? html`<${KV} k="Customer" v=${job.client_name} />` : null}
+          <${KV} k=${sorted.length > 1 ? 'Days' : 'Day'} v=${html`<span style="display:grid;gap:2px">${sorted.map((d) => html`<span key=${d}>${d === today ? 'Today, ' + fmtDay(d) : fmtDay(d)}</span>`)}</span>`} />
+        </div>
+        <p class="t-small">${past ? 'You go on the job for the days you worked, so you can invoice them.' : 'You go on the office calendar and the job, booked by you. Nobody is texted, the customer included.'}</p>
+      </div>
+    <//>`;
+  }
+  return html`<${Sheet} title="Which days?" sub=${`${jobTitle(job)}. Pick the days, then check them before anything is saved.`} onClose=${onClose}
+    foot=${() => html`<${Button} block disabled=${!picked.length} onClick=${() => { buzz(6); setConfirming(true); }}>${picked.length > 1 ? `Next: check ${picked.length} days` : 'Next: check and confirm'}<//>`}>
     <div class="stack">
       <div class="daypicks">
         ${days.map((d) => html`<button type="button" key=${d} class=${cx('daypick', d === today && 'today')} aria-pressed=${String(picked.includes(d))} disabled=${taken.has(d)} onClick=${() => toggle(d)}>
           <span class="dow">${d === today ? 'Today' : fmtDow(d)}</span><span class="dom">${fmtDom(d)}</span>${taken.has(d) ? html`<span class="t-small">On it</span>` : null}
         </button>`)}
       </div>
-      <${Button} kind="quiet" onClick=${() => { setPast(!past); setPicked([]); }}>${past ? 'Pick days coming up' : 'I already worked on this job'}<//>
+      ${past ? null : html`<${Field} label="A later day" hint=${extra.length ? 'Also picked: ' + extra.map((d) => fmtDay(d)).join(', ') : `Up to ${BOOK_MAX_DAYS_AHEAD} days ahead.`}>
+        <input class="input" type="date" min=${today} max=${lastDay} value=${other} onInput=${(e) => addOther(e.currentTarget.value)} />
+      <//>`}
+      ${extra.length ? html`<${Button} kind="quiet" onClick=${() => { setPicked((p) => p.filter((x) => days.includes(x))); setOther(''); }}>Clear the later days<//>` : null}
+      <${Button} kind="quiet" onClick=${() => { setPast(!past); setPicked([]); setOther(''); }}>${past ? 'Pick days coming up' : 'I already worked on this job'}<//>
     </div>
   <//>`;
 }

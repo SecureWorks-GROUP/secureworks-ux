@@ -267,7 +267,8 @@ test('any job can be found and opened, and a trade can add themselves', async ({
 
   await page.getByRole('button', { name: 'Add me to this job' }).click();
   const sheet = page.getByRole('dialog', { name: 'Which days?' });
-  await sheet.getByRole('button', { name: 'Add me' }).click();
+  await sheet.getByRole('button', { name: 'Next: check and confirm' }).click();
+  await page.getByRole('dialog', { name: 'Book yourself on this job?' }).getByRole('button', { name: 'Yes, book me' }).click();
   await expect(page.locator('.foot').getByRole('button', { name: 'Clock on' })).toBeVisible();
   await expect(page.locator('a[href^="tel:"]').first()).toBeVisible();
   expect(errors).toEqual([]);

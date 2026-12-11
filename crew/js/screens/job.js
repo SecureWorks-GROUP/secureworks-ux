@@ -108,13 +108,14 @@ export function Job({ jobId, tab: tabParam }) {
       </div>
       <div class="jr-acts">
         <a class="jr-act" href=${mapsUrl(job)} target="_blank" rel="noopener" onClick=${() => { const r = myRows.find((x) => x.date === today); if (r) markOnTheWay({ ...r, jobId, job }); }}>Navigate</a>
-        ${vertical === 'restoration' && !viewOnly && job.id ? html`<a class="jr-act" data-open-securescan href=${securescanUrl(job)}>SecureScan</a>` : null}
         ${phone ? html`<a class="jr-act" href=${'tel:' + phone}>Call</a>` : null}
         ${canText ? html`<button type="button" class="jr-act" onClick=${() => openText(job)}>Message</button>`
           : phone ? html`<a class="jr-act" data-job-text href=${'sms:' + phone}>Text</a>` : null}
         ${viewOnly ? null : html`<button type="button" class="jr-act" onClick=${() => openProblem(job)}>Problem</button>`}
       </div>
     </div>
+
+    ${vertical === 'restoration' && !viewOnly && job.id ? html`<${ScanCard} job=${job} />` : null}
 
     <div class="tabs jr-tabs" role="tablist">
       ${TABS.map(([id, label]) => html`<button type="button" role="tab" aria-selected=${String(tab === id)} onClick=${() => { setTab(id); buzz(5); }}>${label}${counts[id] ? html` <span class="n">${counts[id]}</span>` : null}</button>`)}
@@ -691,4 +692,18 @@ function VariationSheet({ job, onClose }) {
       <${Button} kind="line" icon="camera" onClick=${async () => { const f = await pickPhotos({ multiple: false }); if (f[0]) setPhoto(f[0]); }}>${photo ? 'Photo added. Change it' : 'Add a photo'}<//>
     </div>
   <//>`;
+}
+
+/** Restoration work is captured in SecureScan: one tap opens this job there, already linked. */
+function scanNextStep(job) {
+  const m = (job && job.metadata) || {};
+  if (m.restoration_completion) return 'Completion recorded. Open it to check the photos or add more.';
+  if (m.restoration_setup) return 'Next: the completion visit. Take the moisture readings, answer a few questions out loud, take before and after photos.';
+  return 'Setup, check-ups and completion: take photos, talk as you go, get the client to sign. It all saves to this job.';
+}
+function ScanCard({ job }) {
+  return html`<div class="jr-scan">
+    <div class="jr-scan-text"><b>Capture in SecureScan</b><span>${scanNextStep(job)}</span></div>
+    <a class="btn primary jr-scan-go" data-open-securescan href=${securescanUrl(job)}>Open in SecureScan</a>
+  </div>`;
 }

@@ -428,6 +428,19 @@ files one copy. Rules live in the pure `TradeJobWaiverCore` between
 `tests/fixtures/job-waiver-templates.json` is a copy of the backend's, so
 refresh it when the wording changes.
 
+Since 11 Dec 2026 Jean's app is SecureWorks Crew (`crew/js/screens/waiver.js`,
+route `#/job/<id>/waiver`), and the old app is kept only for the four older
+forms. In Crew a form is signed two ways: "Sign here now" (`submit_job_waiver`)
+or "Send the client a link" (`create_waiver_link`; the app sends nothing, it
+opens the phone's own text app with the server's message, and a pending link
+can be stopped with `cancel_waiver_link`). The Authority to Proceed form needs
+the technician's signature too (`requires_technician_signature`); only the
+insured owner or their representative may sign, never a tenant. The client
+signs on `sign-waiver.html?t=<token>` (ops-api `waiver_link_public` /
+`waiver_link_sign` with the anon key); `?demo=1` shows made-up data and calls
+nothing. Guards: `tests/e2e/crew-waiver.spec.js`,
+`tests/e2e/sign-waiver-page.spec.js`.
+
 ## Add job photos page (`job-photos.html`)
 
 One job's photo upload from a link (`job-photos.html?jobId=<job uuid>`), for a

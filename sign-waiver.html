@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Sign your form - SecureWorks Group</title>
+  <style>
+    :root { --dark: #293C46; --mid: #4C6A7C; --light: #F0F4F7; --line: #D4DEE4; --orange: #F15A29; --good: #1E7A4F; --bad: #B3261E; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; background: var(--light); color: var(--dark); -webkit-text-size-adjust: 100%; }
+    header { background: var(--dark); padding: 18px 16px 0; }
+    header .in { max-width: 560px; margin: 0 auto; }
+    header .logo { width: 200px; display: block; }
+    header .logo svg { width: 100%; height: auto; display: block; }
+    header .bar { height: 4px; background: var(--orange); margin-top: 16px; }
+    main { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; }
+    .eyebrow { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--mid); font-weight: 700; margin: 0 0 6px; }
+    h1 { font-size: 22px; line-height: 1.25; margin: 0 0 6px; }
+    .lede { font-size: 15px; line-height: 1.45; color: var(--mid); margin: 0 0 16px; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin: 0 0 14px; }
+    .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 14px; margin: 0; }
+    .facts dt { color: var(--mid); }
+    .facts dd { margin: 0; font-weight: 600; }
+    ol.clauses { margin: 8px 0 0; padding-left: 22px; font-size: 15px; line-height: 1.5; }
+    ol.clauses li { margin-bottom: 10px; }
+    .notes { margin-top: 10px; padding: 10px 12px; background: var(--light); border-radius: 8px; font-size: 14px; white-space: pre-wrap; }
+    .tech { font-size: 14px; color: var(--mid); margin: 12px 0 0; }
+    label.f { display: block; font-size: 13px; font-weight: 700; margin: 14px 0 4px; }
+    input[type=text], select { display: block; width: 100%; padding: 12px; font: inherit; font-size: 16px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--dark); }
+    .hint { font-size: 12px; color: var(--mid); margin: 4px 0 0; }
+    .tick { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; font-size: 15px; line-height: 1.4; cursor: pointer; }
+    .tick input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--orange); }
+    .pad { position: relative; margin-top: 4px; }
+    .pad canvas { display: block; width: 100%; height: 170px; background: #fff; border: 1px solid var(--dark); border-radius: 8px; touch-action: none; }
+    .pad .clear { position: absolute; top: 6px; right: 6px; background: #fff; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; padding: 4px 8px; color: var(--mid); }
+    .pad .line { position: absolute; left: 16px; right: 16px; bottom: 34px; border-bottom: 1px dashed var(--line); pointer-events: none; }
+    button.go { display: block; width: 100%; margin-top: 18px; padding: 15px; border: 0; border-radius: 10px; background: var(--orange); color: #fff; font: inherit; font-size: 17px; font-weight: 700; }
+    button.go:disabled { background: #F6A88F; }
+    .need { font-size: 13px; color: var(--mid); margin: 10px 0 0; }
+    .err { font-size: 14px; color: var(--bad); margin: 10px 0 0; }
+    .done { text-align: center; }
+    .done .mark { width: 56px; height: 56px; border-radius: 50%; background: var(--good); color: #fff; font-size: 30px; line-height: 56px; margin: 6px auto 12px; }
+    a.btn { display: block; text-align: center; padding: 14px; border-radius: 10px; border: 1px solid var(--dark); color: var(--dark); text-decoration: none; font-weight: 700; margin-top: 14px; }
+    footer { font-size: 12px; color: var(--mid); text-align: center; margin-top: 18px; line-height: 1.5; }
+    .demo { background: #FFF4E5; border: 1px solid #F3C98B; color: #7A4A00; font-size: 12px; padding: 6px 10px; border-radius: 6px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <header><div class="in"><div class="logo" aria-label="SecureWorks Group"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 490 79.55"><defs><style>.c1{fill:#fff}.c3{fill:rgba(255,255,255,0.6)}</style></defs><path class="c1" d="M85.11,46.94c.24,1.73,.73,3.02,1.44,3.88,1.31,1.56,3.56,2.34,6.74,2.34,1.91,0,3.45-.21,4.64-.62,2.26-.79,3.38-2.25,3.38-4.39,0-1.25-.55-2.22-1.66-2.9-1.11-.67-2.86-1.26-5.26-1.77l-4.1-.9c-4.03-.89-6.8-1.86-8.3-2.9-2.55-1.75-3.83-4.48-3.83-8.19,0-3.39,1.25-6.21,3.74-8.45s6.16-3.36,11-3.36c4.04,0,7.48,1.06,10.33,3.17,2.85,2.11,4.35,5.18,4.48,9.21h-7.6c-.14-2.28-1.16-3.89-3.05-4.85-1.26-.63-2.83-.95-4.71-.95-2.09,0-3.76,.41-5,1.23-1.25,.82-1.87,1.97-1.87,3.44,0,1.35,.61,2.36,1.84,3.03,.79,.45,2.47,.97,5.03,1.57l6.64,1.57c2.91,.69,5.09,1.6,6.55,2.75,2.26,1.78,3.38,4.36,3.38,7.73s-1.34,6.33-4.01,8.62c-2.67,2.29-6.45,3.43-11.33,3.43s-8.9-1.13-11.76-3.38c-2.86-2.25-4.28-5.35-4.28-9.28h7.55Z"/><path class="c1" d="M130.99,31.2c1.95,.87,3.57,2.26,4.84,4.14,1.15,1.66,1.89,3.59,2.23,5.79,.2,1.29,.28,3.14,.24,5.56h-20.39c.11,2.81,1.09,4.78,2.93,5.91,1.12,.7,2.46,1.05,4.04,1.05,1.67,0,3.02-.43,4.06-1.28,.57-.46,1.07-1.1,1.51-1.93h7.47c-.2,1.66-1.1,3.35-2.71,5.06-2.51,2.72-6.02,4.08-10.53,4.08-3.73,0-7.01-1.15-9.86-3.44-2.85-2.3-4.27-6.03-4.27-11.21,0-4.85,1.28-8.57,3.86-11.16,2.57-2.59,5.91-3.88,10.01-3.88,2.44,0,4.63,.44,6.58,1.31Zm-10.95,6.32c-1.03,1.07-1.68,2.51-1.95,4.33h12.61c-.13-1.94-.78-3.42-1.95-4.42s-2.61-1.51-4.34-1.51c-1.88,0-3.34,.53-4.37,1.6Z"/><path class="c1" d="M157.58,40.68c-.14-1.04-.49-1.99-1.06-2.82-.82-1.13-2.1-1.7-3.84-1.7-2.47,0-4.16,1.22-5.07,3.67-.48,1.3-.72,3.02-.72,5.17s.24,3.7,.72,4.94c.87,2.33,2.52,3.49,4.94,3.49,1.72,0,2.94-.46,3.66-1.39,.72-.92,1.16-2.12,1.31-3.6h7.47c-.17,2.23-.98,4.33-2.42,6.32-2.3,3.2-5.7,4.8-10.21,4.8s-7.82-1.34-9.95-4.01c-2.12-2.67-3.19-6.13-3.19-10.39,0-4.8,1.17-8.54,3.52-11.21,2.35-2.67,5.59-4.01,9.72-4.01,3.51,0,6.39,.79,8.63,2.36,2.24,1.58,3.56,4.36,3.97,8.35h-7.5Z"/><path class="c1" d="M176.23,30.63v16.87c0,1.59,.19,2.79,.56,3.6,.66,1.42,1.97,2.13,3.91,2.13,2.49,0,4.19-1.01,5.11-3.03,.48-1.1,.72-2.54,.72-4.34v-15.23h7.42v27.99h-7.11v-3.96c-.07,.09-.24,.34-.51,.77s-.6,.8-.97,1.13c-1.14,1.03-2.25,1.73-3.32,2.11-1.07,.38-2.32,.57-3.75,.57-4.13,0-6.92-1.49-8.35-4.47-.8-1.64-1.2-4.07-1.2-7.27V30.63h7.5Z"/><path class="c1" d="M215.46,29.98c.09,0,.3,.02,.63,.04v7.5c-.46-.05-.87-.09-1.23-.1-.36-.02-.65-.03-.87-.03-2.95,0-4.92,.96-5.93,2.88-.57,1.08-.85,2.74-.85,4.98v13.38h-7.37V30.63h6.99v4.88c1.13-1.87,2.11-3.14,2.95-3.83,1.37-1.15,3.15-1.72,5.34-1.72,.14,0,.25,0,.35,.01Z"/><path class="c1" d="M237.46,31.2c1.95,.87,3.57,2.26,4.84,4.14,1.15,1.66,1.89,3.59,2.23,5.79,.2,1.29,.28,3.14,.24,5.56h-20.39c.11,2.81,1.09,4.78,2.93,5.91,1.12,.7,2.46,1.05,4.04,1.05,1.67,0,3.02-.43,4.06-1.28,.57-.46,1.07-1.1,1.51-1.93h7.47c-.2,1.66-1.1,3.35-2.71,5.06-2.51,2.72-6.02,4.08-10.53,4.08-3.73,0-7.01-1.15-9.86-3.44-2.85-2.3-4.27-6.03-4.27-11.21,0-4.85,1.28-8.57,3.86-11.16,2.57-2.59,5.91-3.88,10.01-3.88,2.44,0,4.63,.44,6.58,1.31Zm-10.95,6.32c-1.03,1.07-1.68,2.51-1.95,4.33h12.61c-.13-1.94-.78-3.42-1.95-4.42s-2.61-1.51-4.34-1.51c-1.88,0-3.34,.53-4.37,1.6Z"/><path class="c1" d="M257.19,20.77l.39,21.68-.21,6.04,2.36-5.91,8.91-21.8h8.35l-.13,21.68-.13,6.04,2.39-5.8,9.73-21.91h8.04l-18.7,37.86h-7.55l.13-22.14,.21-7.32-2.88,7.32-9.27,22.14h-7.34l-2.7-37.86h8.4Z"/><path class="c1" d="M303.31,59.6c-4.81,0-8.09-1.46-9.82-4.38-1.74-2.92-2.17-6.43-1.3-10.54,.86-4.04,2.78-7.54,5.78-10.5,3-2.96,6.9-4.44,11.71-4.44s8.08,1.48,9.81,4.44c1.73,2.96,2.17,6.46,1.31,10.5-.87,4.11-2.8,7.62-5.79,10.54-2.99,2.92-6.89,4.38-11.7,4.38Zm9.81-14.92c.6-2.81,.48-4.97-.35-6.49-.83-1.52-2.32-2.27-4.46-2.27s-3.95,.76-5.42,2.27c-1.47,1.52-2.51,3.68-3.11,6.49-.6,2.81-.48,4.97,.35,6.5,.83,1.52,2.32,2.29,4.46,2.29s3.95-.76,5.42-2.29,2.51-3.69,3.11-6.5Z"/><path class="c1" d="M344.17,30.02l-1.59,7.5c-.45-.05-.85-.09-1.21-.1-.36-.02-.65-.03-.87-.03-2.94,0-5.13,.96-6.55,2.88-.79,1.08-1.42,2.74-1.9,4.98l-2.83,13.38h-7.37l5.93-27.99h6.99l-1.03,4.88c1.52-1.87,2.77-3.14,3.75-3.83,1.63-1.15,3.54-1.72,5.73-1.72,.14,0,.25,0,.35,.01,.09,0,.3,.02,.6,.04Z"/><path class="c1" d="M349.18,20.9h7.19l-4.34,20.39,11.35-10.53h9.07l-12.07,10.71,6.55,17.16h-8.83l-4.16-11.97-3.72,3.16-1.85,8.81h-7.19l8.01-37.73Z"/><path class="c1" d="M376.91,49.69c-.12,1.3,.03,2.23,.44,2.77,.68,.98,2.25,1.46,4.7,1.46,1.44,0,2.63-.21,3.57-.64,.94-.43,1.51-1.07,1.7-1.93,.17-.82-.04-1.45-.64-1.87-.6-.43-2.99-1.16-7.17-2.21-3-.79-5.02-1.77-6.06-2.95-1.06-1.16-1.35-2.84-.87-5.03,.55-2.59,2.03-4.81,4.46-6.66,2.42-1.86,5.47-2.79,9.16-2.79s6.19,.7,8.09,2.09c1.9,1.4,2.65,3.81,2.26,7.23h-7.32c.09-.94-.02-1.69-.33-2.23-.6-.99-1.87-1.49-3.8-1.49-1.59,0-2.78,.25-3.56,.74-.78,.5-1.24,1.08-1.37,1.75-.19,.84,.04,1.45,.69,1.82,.63,.39,3.03,1.07,7.19,2.03,2.76,.69,4.72,1.72,5.88,3.11,1.15,1.4,1.5,3.16,1.05,5.26-.6,2.77-2.11,5.04-4.55,6.79-2.43,1.76-5.8,2.63-10.12,2.63s-7.45-.93-9.16-2.79c-1.7-1.86-2.26-4.22-1.66-7.1h7.42Z"/><text class="c3" x="406" y="52" font-family="Helvetica Neue,Helvetica,Arial,sans-serif" font-size="21" font-weight="400" letter-spacing="0.5">Group</text><polygon class="c1" points="53.4 30.35 53.4 22.29 31.41 8.51 8.87 22.26 8.87 34.53 45.59 42.34 45.59 52.83 38.55 52.83 31.39 45.47 24.15 52.83 16.68 52.83 16.68 39 8.87 37.4 8.87 60.64 27.43 60.64 31.36 56.65 35.25 60.64 53.4 60.64 53.4 36.01 16.68 28.21 16.68 26.65 31.35 17.69 45.59 26.61 45.59 31.95 53.4 33.41 53.4 30.35"/><rect fill="#F15A29" x="8.96" y="62.99" width="44.53" height="7.77"/></svg></div><div class="bar"></div></div></header>
+  <main id="app"><p class="lede">Loading your form...</p></main>
+  <script>
+  (function () {
+    // The client signs a form by link (ops-api waiver_link_public /
+    // waiver_link_sign; secureworks-backend job_waivers.ts). The server files the
+    // signed PDF on the job. ?demo=1 shows made-up data and sends nothing.
+    var URL_BASE = 'https://kevgrhcjxspbxgovpmfl.supabase.co';
+    var ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtldmdyaGNqeHNwYnhnb3ZwbWZsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIzNTQxMDUsImV4cCI6MjA4NzkzMDEwNX0.lPUEvx8u98WL86PcMNv8yfLnd6OQKzTUOCsRewfQiZc';
+    var q = new URLSearchParams(location.search);
+    var DEMO = q.get('demo') === '1';
+    var token = q.get('t') || q.get('token') || '';
+    var app = document.getElementById('app');
+    var requestId = newId();
+    var state = { data: null, name: '', role: '', ack: false, sig: '', busy: false, error: '' };
+
+    function newId() {
+      if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+      return 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, function () { return (Math.random() * 16 | 0).toString(16); });
+    }
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function day(iso) {
+      try { return new Date(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Australia/Perth' }); } catch (e) { return ''; }
+    }
+
+    var DEMO_DATA = {
+      ok: true, status: 'pending',
+      company: { name: 'SecureWorks Group', phone: '+61 489 267 771', email: 'admin@secureworkswa.com.au' },
+      job: { job_number: 'DEMO-0001', site_address: '12 Example Street, Demoville WA 6000', client_name: 'Jo Client' },
+      waiver: { type: 'authority_to_proceed', title: 'Authority to Proceed, Remove and Dispose', custom_notes: 'Made-up example. Kitchen and hallway: lift carpet and underlay, remove kick boards.', clauses: [
+        "I am the insured owner of the property, or the owner's authorised representative, and I give SecureWorks Group access to the property to carry out the restoration works for this claim.",
+        'I authorise SecureWorks Group to carry out any invasive works needed to dry, remediate or restore the property, such as lifting floor coverings, removing skirting or cabinetry, and opening wall, ceiling or floor linings.',
+        'I authorise SecureWorks Group to remove and dispose of any contents, fixtures or building materials that cannot be saved.',
+        'I am able to give this authority and I know of nothing that prevents me from giving it. A tenant or occupant who is not the owner cannot sign this form.',
+        'I understand my insurer may not yet have approved the claim, and that removing and disposing of items does not mean the claim has been accepted.',
+        'A list of the items removed will be given to my insurer, and a sample of any removed carpet or floor covering will be kept to show its quality, style and colour.'] },
+      technician_name: 'Jean', technician_signed: true,
+      signer_roles: [{ value: 'insured', label: 'Insured property owner' }, { value: 'authorised_representative', label: "Owner's authorised representative" }],
+      expires_at: new Date(Date.now() + 7 * 86400000).toISOString(), signed: null
+    };
+
+    function ops(action, query, body) {
+      var url = URL_BASE + '/functions/v1/ops-api?action=' + encodeURIComponent(action);
+      Object.keys(query || {}).forEach(function (k) { url += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(query[k]); });
+      return fetch(url, {
+        method: body ? 'POST' : 'GET',
+        headers: { apikey: ANON, Authorization: 'Bearer ' + ANON, 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok || j.ok === false) { var e = new Error(j.error || 'Something went wrong. Please try again.'); e.code = j.code; e.status = r.status; throw e; }
+          return j;
+        });
+      });
+    }
+
+    function shell(inner) {
+      app.innerHTML = (DEMO ? '<div class="demo">Example only. Made-up details, nothing is saved.</div>' : '') + inner +
+        '<footer>SecureWorks Group &middot; +61 489 267 771 &middot; admin@secureworkswa.com.au</footer>';
+    }
+
+    function message(title, text) {
+      shell('<p class="eyebrow">SecureWorks Group</p><h1>' + esc(title) + '</h1><p class="lede">' + esc(text) + '</p>');
+    }
+
+    function doneView(signed, d) {
+      var pdf = signed && signed.pdf_url;
+      shell('<div class="card done" data-sign-done><div class="mark">&#10003;</div><h1>Thank you, signed</h1>' +
+        '<p class="lede">' + esc(d.waiver.title) + ' for ' + esc(d.job.site_address || 'your property') + ' was signed' +
+        (signed && signed.signer_name ? ' by ' + esc(signed.signer_name) : '') + (signed && signed.signed_at ? ' on ' + esc(day(signed.signed_at)) : '') +
+        '. SecureWorks Group has a copy on file.</p>' +
+        (pdf ? '<a class="btn" data-sign-pdf href="' + esc(pdf) + '" target="_blank" rel="noopener">Download your signed copy</a>' : '') + '</div>');
+    }
+
+    function missing() {
+      var m = [];
+      if (state.name.trim().length < 2) m.push('your full name');
+      if (!state.ack) m.push('the tick');
+      if (!state.sig) m.push('your signature');
+      return m;
+    }
+
+    function formView(d) {
+      var facts = '<dl class="facts"><dt>Job</dt><dd>' + esc(d.job.job_number) + '</dd><dt>Property</dt><dd>' + esc(d.job.site_address) + '</dd>' +
+        (d.expires_at ? '<dt>Link works until</dt><dd>' + esc(day(d.expires_at)) + '</dd>' : '') + '</dl>';
+      var clauses = '<ol class="clauses">' + d.waiver.clauses.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ol>';
+      var notes = d.waiver.custom_notes ? '<div class="notes"><strong>Site notes:</strong> ' + esc(d.waiver.custom_notes) + '</div>' : '';
+      var tech = d.technician_signed ? '<p class="tech">' + esc(d.technician_name || 'Our technician') + ' from SecureWorks Group has already signed this form.</p>' : '';
+      var roles = (d.signer_roles || []).map(function (r) { return '<option value="' + esc(r.value) + '">' + esc(r.label) + '</option>'; }).join('');
+      shell('<p class="eyebrow">Please read and sign</p><h1 data-sign-title>' + esc(d.waiver.title) + '</h1>' +
+        '<p class="lede">Please read the form below. By signing it you confirm each point.</p>' +
+        '<div class="card">' + facts + '</div>' +
+        '<div class="card" data-sign-wording><p class="eyebrow">By signing, I confirm</p>' + clauses + notes + tech + '</div>' +
+        '<div class="card">' +
+          '<label class="f" for="nm">Your full name</label><input type="text" id="nm" autocomplete="name" maxlength="120" data-sign-name value="' + esc(state.name) + '">' +
+          '<label class="f" for="rl">Signing as</label><select id="rl" data-sign-role>' + roles + '</select>' +
+          '<p class="hint">Only the insured owner or their representative can sign. A tenant cannot.</p>' +
+          '<label class="tick"><input type="checkbox" data-sign-ack' + (state.ack ? ' checked' : '') + '><span>I have read and understood this form and agree to it.</span></label>' +
+          '<label class="f">Sign here with your finger or mouse</label><div class="pad" data-sign-pad><canvas></canvas><div class="line"></div><button type="button" class="clear" data-sign-clear>Clear</button></div>' +
+          '<button type="button" class="go" data-sign-go>Sign and send</button><p class="need" data-sign-need></p><p class="err" role="alert" data-sign-error></p>' +
+        '</div>');
+      var nm = app.querySelector('[data-sign-name]');
+      var rl = app.querySelector('[data-sign-role]');
+      if (state.role) rl.value = state.role; else state.role = rl.value;
+      nm.addEventListener('input', function () { state.name = nm.value; state.error = ''; refresh(); });
+      rl.addEventListener('change', function () { state.role = rl.value; });
+      app.querySelector('[data-sign-ack]').addEventListener('change', function (e) { state.ack = e.target.checked; state.error = ''; refresh(); });
+      pad(app.querySelector('[data-sign-pad] canvas'));
+      app.querySelector('[data-sign-go]').addEventListener('click', submit);
+      refresh();
+    }
+
+    function refresh() {
+      var m = missing();
+      var go = app.querySelector('[data-sign-go]');
+      if (!go) return;
+      go.disabled = state.busy || m.length > 0;
+      go.textContent = state.busy ? 'Sending...' : 'Sign and send';
+      app.querySelector('[data-sign-need]').textContent = m.length ? 'Still needed: ' + m.join(', ') + '.' : '';
+      app.querySelector('[data-sign-error]').textContent = state.error;
+    }
+
+    function pad(canvas) {
+      var ctx = canvas.getContext('2d');
+      var drawing = false, drew = false;
+      function size() {
+        var r = canvas.getBoundingClientRect();
+        canvas.width = Math.round(r.width * 2); canvas.height = Math.round(r.height * 2);
+        ctx.setTransform(2, 0, 0, 2, 0, 0); ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111';
+        drew = false; state.sig = '';
+      }
+      function pt(e) { var r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+      canvas.addEventListener('pointerdown', function (e) { drawing = true; canvas.setPointerCapture(e.pointerId); var p = pt(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); e.preventDefault(); });
+      canvas.addEventListener('pointermove', function (e) { if (!drawing) return; var p = pt(e); ctx.lineTo(p.x, p.y); ctx.stroke(); drew = true; e.preventDefault(); });
+      function end() { if (!drawing) return; drawing = false; if (drew) { state.sig = canvas.toDataURL('image/png'); state.error = ''; refresh(); } }
+      canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
+      app.querySelector('[data-sign-clear]').addEventListener('click', function () { ctx.clearRect(0, 0, canvas.width, canvas.height); drew = false; state.sig = ''; refresh(); });
+      size();
+    }
+
+    function submit() {
+      if (state.busy || missing().length) return;
+      state.busy = true; state.error = ''; refresh();
+      var body = { token: token, request_id: requestId, signer_name: state.name.trim(), signer_role: state.role, acknowledged: true, signature_png: state.sig };
+      var p = DEMO
+        ? new Promise(function (res) { setTimeout(function () { res({ ok: true, signed: { signer_name: body.signer_name, signed_at: new Date().toISOString(), pdf_url: '' } }); }, 600); })
+        : ops('waiver_link_sign', null, body);
+      p.then(function (r) { doneView(r.signed, state.data); })
+        .catch(function (e) {
+          state.busy = false;
+          if (e.code === 'link_already_signed' || e.code === 'link_cancelled' || e.code === 'link_expired') { message('This link cannot be used', e.message); return; }
+          state.error = 'Not signed yet. ' + e.message;
+          refresh();
+        });
+    }
+
+    function load() {
+      if (!DEMO && !/^[A-Za-z0-9_-]{32,128}$/.test(token)) { message('This link is not complete', 'Please open the whole link from the text message, or ask SecureWorks Group to send it again.'); return; }
+      var p = DEMO ? Promise.resolve(DEMO_DATA) : ops('waiver_link_public', { t: token });
+      p.then(function (d) {
+        state.data = d;
+        if (d.status === 'signed') return doneView(d.signed, d);
+        if (d.status === 'cancelled') return message('This link was stopped', 'Please ask SecureWorks Group to send a new one if you still need to sign.');
+        if (d.status === 'expired') return message('This link has expired', 'Please ask SecureWorks Group to send a new one.');
+        if (d.status === 'signing') return message('Being signed now', 'This form is being signed. Please refresh in a moment.');
+        formView(d);
+      }).catch(function (e) {
+        message(e.status === 404 ? 'This link was not found' : 'We could not open your form', e.status === 404 ? 'Please open the whole link from the text message, or ask SecureWorks Group to send it again.' : 'Please check your connection and try again. ' + (e.message || ''));
+      });
+    }
+
+    load();
+  })();
+  </script>
+</body>
+</html>

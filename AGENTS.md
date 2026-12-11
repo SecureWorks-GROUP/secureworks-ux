@@ -409,6 +409,12 @@ date (today on) and an optional start time, posted to ops-api
 `book_restoration_visit`, which dates his and Marnin's undated bookings. A dated
 booking is the office's to move, so the card then disappears. Guard:
 `tests/e2e/trade-restoration-book-visit.spec.js`.
+SecureWorks Crew has the same step (11 Dec 2026): on a restoration job where
+the trade's own booking has no date and none is coming up, the job's foot is
+"Book the visit" (`// <restoration-book-visit>` in `crew/js/screens/job.js`,
+`bookRestorationVisit` in `crew/js/lib/data.js`): a day in the next two weeks
+or a later day up to 120 days ahead, and an optional start time. Guard:
+`tests/e2e/crew-restoration-book-visit.spec.js`.
 
 ## On-site client waiver (`modules/trade-job-waiver.js`)
 

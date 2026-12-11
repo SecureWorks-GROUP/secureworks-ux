@@ -11,7 +11,8 @@ import { todayISO, mondayOf, addDays, fmtDay, fmtMoney, hoursBetween, fmtDow, fm
 import { verticalOf, jobTitle } from '../lib/model.js';
 import {
   buildLines, lineProblem, estimate, pickableDays, invoiceForWeek, sentBackForWeek, invoicePays, readMode,
-  draftFromBuilder, builderFromDraft, draftSaveBody, foreignDraftLines, oldAppLines, withoutOldAppLines, UNKNOWN_MODE_WORDS
+  draftFromBuilder, builderFromDraft, draftSaveBody, foreignDraftLines, oldAppLines, withoutOldAppLines, UNKNOWN_MODE_WORDS,
+  businessUnits, unitPickKey
 } from '../lib/invoice.js';
 import { receiptsEnabled, receiptProblem, receiptLine } from '../lib/reimbursements.js';
 import { bookMyself, useJob } from '../lib/data.js';
@@ -266,7 +267,8 @@ export function useWeek(mondayParam, expenses) {
       <//>`); return;
     }
     if (line.unknown) { openOverlay((close) => html`<${UnknownSheet} line=${line} onClose=${close} onRemove=${line.added ? () => setDraft((d) => ({ ...d, added: d.added.filter((a) => a.key !== line.key) })) : null} />`); return; }
-    openOverlay((close) => html`<${LineSheet} line=${line} ctx=${ctx} onClose=${close}
+    openOverlay((close) => html`<${LineSheet} line=${line} ctx=${ctx} units=${businessUnits(data)} onClose=${close}
+      onUnit=${(unit) => patch(unitPickKey(line), { unit })}
       onSave=${(change) => {
         if (change.remove && line.kind === 'deduction') setDraft((d) => ({ ...d, lumps: d.lumps.filter((x) => x.id !== line.lumpId) }));
         else if (line.kind === 'deduction') setDraft((d) => ({ ...d, lumps: d.lumps.map((x) => (x.id === line.lumpId ? { ...x, amount: change.amount, description: change.description } : x)) }));
@@ -373,7 +375,7 @@ export function Timesheet({ monday: mondayParam }) {
           <${DayCell} date=${r.date} />
           <span class="main"><b class="clip">${r.title}</b>
             <span class="pay-time clip">${r.timeText}</span>
-            <${JobLine} job=${{ job_number: r.jobNumber }}>${r.type ? html`<span class=${cx('pay-kind-pill', r.open === 'group' && 'group')}>${r.open === 'group' ? 'Group · paid on finish' : r.type}</span>` : null}<//></span>
+            <${JobLine} job=${{ job_number: r.jobNumber }}>${r.type ? html`<span class=${cx('pay-kind-pill', r.open === 'group' && 'group')}>${r.open === 'group' ? 'Group · paid on finish' : r.type}</span>` : null}${r.unit ? html`<span class="pay-unit" data-unit>${r.unit}</span>` : null}<//></span>
           <span class="pay-hrs">${r.hours != null ? hrs(r.hours) : ''}</span>
         </button>`)}
         ${empty ? html`<p class="pay-empty">Nothing on this pay week yet. Jobs you were booked on show here by themselves. Worked somewhere that is missing? Add it.</p>` : null}
@@ -403,8 +405,8 @@ function UnknownSheet({ line, onClose, onRemove }) {
 }
 
 // ------------------------------------------------------------ line editor
-function LineSheet({ line, ctx, onSave, onClose }) {
-  const [f, setF] = useState({ date: line.date, start: line.start || '', finish: line.finish || '', breakMin: line.breakMin, rate: line.rate || '', description: line.description || '', justification: line.justification || '', amount: line.amount == null ? '' : line.amount, helpers: line.helpers || [], chargeIds: line.chargeIds || [], off: line.off });
+function LineSheet({ line, ctx, units = [], onSave, onUnit, onClose }) {
+  const [f, setF] = useState({ unit: line.unit || null, date: line.date, start: line.start || '', finish: line.finish || '', breakMin: line.breakMin, rate: line.rate || '', description: line.description || '', justification: line.justification || '', amount: line.amount == null ? '' : line.amount, helpers: line.helpers || [], chargeIds: line.chargeIds || [], off: line.off });
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
   const days = pickableDays(ctx.monday);
   const brkOther = f.breakMin != null && !BREAKS.some(([v]) => v === f.breakMin);
@@ -417,7 +419,10 @@ function LineSheet({ line, ctx, onSave, onClose }) {
   const firstCard = line.cardKeys ? line.cardKeys : [line.key];
   const switchTo = (kind, shut) => { firstCard.forEach((k) => onSave({ switchKey: k, kind })); shut(); };
   const simple = line.kind === 'other' || line.kind === 'deduction';
+  // The part of the business this job is charged to: offered only when the server sent the list.
+  const unitOptions = units.length && line.kind !== 'deduction' ? units.map((u) => [u.key, u.label]) : [];
   const save = (shut) => {
+    if (unitOptions.length && f.unit && f.unit !== line.unit && onUnit) onUnit(f.unit);
     if (line.kind === 'hours') onSave({ date: f.date, start: f.start, finish: f.finish, breakMin: f.breakMin, rate: ctx.rateEditable || line.added ? (f.rate === '' ? '' : Number(f.rate)) : undefined, description: f.description, justification: f.justification, off: f.off });
     else if (line.kind === 'work_order') onSave({ amount: f.amount === '' ? null : Number(f.amount), helpers: f.helpers, chargeIds: f.chargeIds, description: f.description, off: f.off });
     else onSave({ amount: f.amount === '' ? null : Number(f.amount), description: f.description, off: f.off });
@@ -437,6 +442,8 @@ function LineSheet({ line, ctx, onSave, onClose }) {
       ${line.added ? html`<${Button} kind="quiet" block onClick=${() => { onSave({ remove: true }); shut(); }}>Remove this line<//>` : null}`}>
     ${(shut) => html`<div class="stack">
       ${line.jobNumber ? html`<${JobLine} job=${{ job_number: line.jobNumber }}>${line.kind === 'hours' ? 'Hourly' : line.kind === 'work_order' ? 'Work order' : line.kind === 'commission' ? 'Commission' : line.type || ''}<//>` : null}
+      ${unitOptions.length ? html`<${Field} label="Part of the business" hint=${line.jobId ? 'Every line for this job goes here. It does not change your pay.' : 'It does not change your pay.'}>
+        <div data-unit-picks><${Picks} value=${f.unit} options=${unitOptions} onChange=${(v) => set('unit', v)} /></div><//>` : null}
       ${line.kind === 'hours' ? html`
         <${Field} label="Day you worked"><div class="picks">${days.map((d) => html`<button type="button" class="pick" aria-pressed=${String(f.date === d)} onClick=${() => set('date', d)}>${fmtDow(d)} ${fmtDom(d)}</button>`)}</div><//>
         <div class="pay-two"><${TimeInput} label="Started" value=${f.start} onInput=${(v) => set('start', v)} /><${TimeInput} label="Finished" value=${f.finish} onInput=${(v) => set('finish', v)} /></div>

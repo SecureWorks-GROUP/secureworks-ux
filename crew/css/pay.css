@@ -98,6 +98,8 @@
 .pay-day .dom { font-size: 17px; line-height: 20px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--slate); }
 .pay-kind-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--frost); color: var(--mid); }
 .pay-kind-pill.group { background: #FCE6DC; color: #B23A12; }
+/* The part of the business a line is charged to. */
+.pay-unit { display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--frost); color: var(--ink, #1A2B3C); }
 .pay-add { min-height: 48px; padding: 0 16px; text-align: left; color: var(--ember); font-size: 14.5px; line-height: 20px; font-weight: 800; background: #FAFBFD; width: 100%; transition: background 120ms; }
 .pay-add:active { background: var(--frost); color: var(--ember-press); }
 .pay-total { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 62px; padding: 10px 16px; background: #F7F9FB; }

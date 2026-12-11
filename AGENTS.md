@@ -1493,6 +1493,12 @@ booked crew (`trade_job_detail` crew), never typed. Check:
 `node tests/unit/crew-old-app-lines.test.mjs`. `?demo` runs it on
 made-up data with no network (`crew/js/demo/`), and that is what
 `tests/e2e/crew-*.spec.js` drive (every screen at 360, 390 and 430 wide).
+Each invoice line carries its part of the business (owner, 11 Dec 2026):
+the server sends the list and each job's starting part, one pick in the line
+sheet covers the job, and it is sent as `business_unit` (secureworks-backend
+`docs/trade-line-business-unit-v1.md`). No list, no picker and nothing sent;
+never work out a job's part in the app. Guards:
+`tests/unit/crew-business-unit.test.mjs`, `tests/e2e/crew-business-unit.spec.js`.
 Three behaviours depend on ops-api switches that ship off (secureworks-backend
 `docs/trade-open-access-v1.md`): opening a job you are not on, booking yourself
 ahead, and typing your rate; with a switch off the app falls back in words,

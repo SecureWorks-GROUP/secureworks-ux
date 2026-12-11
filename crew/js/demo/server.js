@@ -52,6 +52,17 @@ export function createDemoServer(persona) {
     const mode = modeOf(job); const wo = db.jobWorkOrders[job.id];
     return { job_id: job.id, invoice_mode: mode, invoice_mode_reason: mode === 'hourly' ? 'other_job' : mode === 'work_order' ? 'fencing_job' : 'patio_job', can_claim_commission: manages(job), work_order_agreed_ex: mode === 'work_order' && wo && wo.agreed_labour_ex ? wo.agreed_labour_ex : null, job_work_order_id: wo ? wo.id : null, ...(mode === 'work_order' && wo && wo.agreed_labour_ex ? { work_order_billed: { allowed_ex: wo.agreed_labour_ex, billed_ex: 280, left_ex: Math.round((wo.agreed_labour_ex - 280) * 100) / 100, billed_by: [{ name: 'Sam Helper', amount_ex: 280, you: false }] } } : {}) };
   }
+  // ---- the part of the business each line is charged to (ops-api trade_line_business_unit.ts)
+  const UNITS = [['fencing', 'Fencing'], ['temp_fencing', 'Temp fencing'], ['patios', 'Patios'], ['sheds', 'Sheds'], ['insurance', 'Insurance'], ['restoration', 'Restoration']].map(([key, label]) => ({ key, label }));
+  const unitDefault = (job) => {
+    const n = String(job.job_number || '').toUpperCase();
+    if (n.startsWith('SWRESTO-')) return 'restoration';
+    if (job.type === 'repair' || job.type === 'makesafe' || n.startsWith('SWMS-')) return 'insurance';
+    if (n.startsWith('SWP')) return 'patios';
+    if (n.startsWith('SWF')) return 'fencing';
+    return null;
+  };
+  const unitsOn = () => db.flags.businessUnits === true;
   // ---- the saved weekly draft
   db.running = {};
   const draftKey = (c) => (!c ? '' : c.source_key ? String(c.source_key) : c.work_order_id ? 'wo:' + c.work_order_id : c.assignment_id ? 'as:' + c.assignment_id : c.job_id && (c.work_date || c.scheduled_date) ? 'job:' + c.job_id + ':' + String(c.work_date || c.scheduled_date).slice(0, 10) : '');
@@ -220,13 +231,18 @@ export function createDemoServer(persona) {
         const m = modeRow(j); const hours = a.hours_worked != null ? a.hours_worked : 0;
         cards.push({ id: a.id, scheduled_date: a.scheduled_date, start_time: a.start_time, status: a.status, role: a.role, assignment_type: a.assignment_type, started_at: a.started_at, completed_at: a.completed_at, hours_worked: a.hours_worked, break_minutes: a.break_minutes, clocked_on_at: a.clocked_on_at, clocked_off_at: a.clocked_off_at, invoiced_in: a.invoiced_in || null,
           jobs: { id: j.id, type: j.type, job_number: j.job_number, client_name: j.client_name, site_address: j.site_address, site_suburb: j.site_suburb }, hours, amount: round2(hours * db.rate), logged_time_entry: loggedFor(a), previous_entry: null,
+          ...(unitsOn() ? { business_unit_default: unitDefault(j) } : {}),
           invoice_mode: m.invoice_mode, invoice_mode_reason: m.invoice_mode_reason, can_claim_commission: m.can_claim_commission, work_order_agreed_ex: m.work_order_agreed_ex, job_work_order_id: m.job_work_order_id, ...(m.work_order_billed ? { work_order_billed: m.work_order_billed } : {}) });
       }
       const total_hours = round2(cards.reduce((s, c) => s + c.hours, 0)); const subtotal = round2(total_hours * db.rate);
       return { assignments: cards, rate: db.rate, rate_resolved: db.rate > 0, is_per_metre: me.invoice_type === 'per_metre', week_ending: sunday, week_start: monday, total_hours, subtotal, ...money(subtotal, { gstOn: me.trade_details.gstRegistered === true }),
-        already_submitted: Boolean(liveInvoice(monday)), running_invoice_draft: (me.trade_details || {}).runningInvoiceDraft !== false, invoice_mode_unavailable: false, group_route_jobs: [...groupRoute.values()], ...(db.flags.rateEditable ? { trade_rate_editable: true } : {}) };
+        already_submitted: Boolean(liveInvoice(monday)), running_invoice_draft: (me.trade_details || {}).runningInvoiceDraft !== false, invoice_mode_unavailable: false, group_route_jobs: [...groupRoute.values()], ...(db.flags.rateEditable ? { trade_rate_editable: true } : {}), ...(unitsOn() ? { business_units: UNITS } : {}) };
     },
-    trade_invoice_job_modes(p) { const ids = String(p.job_ids || '').split(',').filter(Boolean); return { ok: true, jobs: ids.map((i) => db.job(i)).filter(Boolean).map(modeRow), not_found: ids.filter((i) => !db.job(i)) }; },
+    trade_invoice_job_modes(p) {
+      const ids = String(p.job_ids || '').split(',').filter(Boolean);
+      const jobs = ids.map((i) => db.job(i)).filter(Boolean).map((j) => ({ ...modeRow(j), ...(unitsOn() ? { business_unit_default: unitDefault(j) } : {}) }));
+      return { ok: true, jobs, not_found: ids.filter((i) => !db.job(i)), ...(unitsOn() ? { business_units: UNITS } : {}) };
+    },
     my_trade_invoices() { return { invoices: [...db.invoices].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).map(({ lines, ...row }) => ({ ...row, week_ending: row.week_end, paid: row.status === 'paid' })) }; },
     get_trade_invoice(p) { const inv = db.invoices.find((i) => i.id === p.invoice_id); if (!inv) fail(404, { error: 'Invoice not found' }); return { invoice: { ...inv } }; },
     generate_trade_invoice(p, b) {
@@ -235,6 +251,16 @@ export function createDemoServer(persona) {
       const held = liveInvoice(monday);
       if (held) fail(409, { ok: false, success: false, saved: false, code: 'WEEK_ALREADY_INVOICED', already_submitted: true, invoice_id: held.id, invoice_number: held.invoice_number, userMessage: 'You already have an invoice for that week.' });
       const lines = []; let gross = 0; let commission = 0; let hoursTotal = 0; let heldLine = false; let reimbursement = 0; const skipped_items = []; const receiptIds = new Set();
+      // One part of the business per job, and only one the server offers (as ops-api).
+      const unitByJob = new Map(); const jobOfRow = (x) => (x.assignment_id ? (db.assignments.find((a) => a.id === x.assignment_id) || {}).job_id : x.job_id) || null;
+      for (const x of [...(b.manual_assignments || []), ...(b.extra_items || [])]) {
+        if (!x.business_unit) continue;
+        if (!unitsOn() || !UNITS.some((u) => u.key === x.business_unit)) fail(422, { ok: false, code: 'business_unit_unknown', error: 'One line is marked for a part of the business that cannot be picked right now. Pick another, or ask the office.' });
+        const jid = jobOfRow(x); if (!jid) continue;
+        if (unitByJob.has(jid) && unitByJob.get(jid) !== x.business_unit) fail(422, { ok: false, code: 'business_unit_conflict', error: `${(db.job(jid) || {}).job_number || 'A job'} has lines marked for two different parts of the business. Pick one for the job and send again.` });
+        unitByJob.set(jid, x.business_unit);
+      }
+      const unitWords = (key) => { const u = UNITS.find((x) => x.key === key); return u ? u.label : null; };
       for (const m of b.manual_assignments || []) {
         const a = db.assignments.find((x) => x.id === m.assignment_id && x.user_id === me.id);
         if (!a) fail(422, { ok: false, userMessage: 'One of your job cards could not be found. Reload and try again.' });
@@ -245,7 +271,7 @@ export function createDemoServer(persona) {
         if (!(rate > 0)) fail(422, { ok: false, code: 'RATE_NOT_CONFIGURED', userMessage: 'No pay rate is set for you yet.' });
         if (typed && rate > db.rate) heldLine = true;
         const j = db.job(a.job_id);
-        lines.push({ id: db.id('l'), line_date: m.work_date, work_date: m.work_date, start_time: m.start_time, finish_time: m.finish_time, break_minutes: m.break_minutes || 0, job_number: j.job_number, client_name: j.client_name, description: m.description || 'Labour', line_type: 'labour', total_hours: hrs, hourly_rate: rate, line_total_ex: round2(hrs * rate), office_review_status: typed && rate > db.rate ? 'awaiting' : null });
+        lines.push({ id: db.id('l'), business_unit: unitWords(m.business_unit), line_date: m.work_date, work_date: m.work_date, start_time: m.start_time, finish_time: m.finish_time, break_minutes: m.break_minutes || 0, job_number: j.job_number, client_name: j.client_name, description: m.description || 'Labour', line_type: 'labour', total_hours: hrs, hourly_rate: rate, line_total_ex: round2(hrs * rate), office_review_status: typed && rate > db.rate ? 'awaiting' : null });
         gross += hrs * rate; hoursTotal += hrs;
       }
       // A line may carry only a job number (typed in the old app); the server reads its job from that.
@@ -272,7 +298,7 @@ export function createDemoServer(persona) {
         const amt = round2(Number(x.quantity) * Number(x.rate));
         if (String(x.type).toLowerCase() === 'commission') commission += amt;
         if (x.unit === 'hr') hoursTotal += Number(x.quantity);
-        lines.push({ id: db.id('l'), line_date: x.date, work_date: x.work_date || null, start_time: x.start_time || null, finish_time: x.finish_time || null, break_minutes: x.break_minutes || null, job_number: x.job_number, client_name: x.client_name, description: x.description, line_type: String(x.type).toLowerCase(), quantity: x.quantity, unit: x.unit, unit_rate: x.rate, total_hours: x.unit === 'hr' ? x.quantity : null, hourly_rate: x.unit === 'hr' ? x.rate : null, line_total_ex: amt, office_review_status: 'awaiting' });
+        lines.push({ id: db.id('l'), business_unit: unitWords(x.business_unit), line_date: x.date, work_date: x.work_date || null, start_time: x.start_time || null, finish_time: x.finish_time || null, break_minutes: x.break_minutes || null, job_number: x.job_number, client_name: x.client_name, description: x.description, line_type: String(x.type).toLowerCase(), quantity: x.quantity, unit: x.unit, unit_rate: x.rate, total_hours: x.unit === 'hr' ? x.quantity : null, hourly_rate: x.unit === 'hr' ? x.rate : null, line_total_ex: amt, office_review_status: 'awaiting' });
         gross += amt; if (String(x.type).toLowerCase() !== 'work order' || true) heldLine = heldLine || ['travel', 'materials', 'equipment', 'other'].includes(String(x.type).toLowerCase());
       }
       if (!lines.length) fail(400, { ok: false, userMessage: 'Nothing to invoice yet.' });

@@ -109,6 +109,16 @@ No build step. Plain ES modules, served as they are by GitHub Pages.
   one as a reimbursement line, priced from a fresh receipt read, with no super
   or GST added. With no metadata the choice stays hidden. Saved drafts keep
   receipt ids; they never supply the amount or eligibility.
+- Each invoice line names the part of the business it is charged to
+  (owner, 11 Dec 2026: Fencing, Temp fencing, Patios, Sheds, Insurance,
+  Restoration). The list and each job's starting part come from the server
+  (`business_units` and `business_unit_default` on `my_hours` and
+  `trade_invoice_job_modes`); one pick in the line sheet covers every line of
+  that job and is sent as `business_unit`. No list from the server: no tag, no
+  picker, nothing sent. A pick never changes pay. Picks live in the draft's
+  `edits` under `unit:<job id>` and in the saved weekly draft as
+  `business_unit` on a card or typed row. Check:
+  `node --test tests/unit/crew-business-unit.test.mjs`.
 - The owner can view the app as a trade, read only (`preview_trade_user_id`,
   the same server feature the Trade App uses). Nothing is saved to the phone
   or queued in that view.

@@ -70,7 +70,7 @@ export function sheetRows(lines, groups, { monday, rateEditable }) {
   const rows = []; let ahead = 0;
   for (const l of lines) {
     if (l.kind === 'other' || l.kind === 'deduction' || l.kind === 'reimbursement') continue;
-    const head = { title: l.title, jobNumber: l.jobNumber, line: l, open: 'line' };
+    const head = { title: l.title, jobNumber: l.jobNumber, line: l, open: 'line', unit: l.unitLabel || '' };
     if (l.kind === 'hours' || l.kind === 'unknown') {
       if (l.ahead) { ahead += 1; continue; }
       if (l.unknown) { rows.push({ ...head, key: l.key, date: l.date, type: '', tone: 'mute', timeText: l.viaGroup ? 'Paid through the group work order' : l.modePending ? 'Checking how this job is billed' : UNKNOWN_MODE_WORDS, hours: null }); continue; }
@@ -131,9 +131,9 @@ export function PayGroup({ label, right, children }) {
   return html`<div class="pay-cap"><span>${label}</span>${right != null && right !== '' ? html`<span class="t-num">${right}</span>` : null}</div>${children}`;
 }
 /** One line: the suburb, the job tag with how it is priced, and the amount. */
-export function PayLine({ title, number, detail, amount, tone, note, badge, onClick }) {
+export function PayLine({ title, number, detail, amount, tone, note, badge, unit, onClick }) {
   const body = html`<span class="main"><b>${title}</b>
-      <span class="pay-detail"><${JobTag} number=${number} />${detail ? html`<span>${detail}</span>` : null}</span>
+      <span class="pay-detail"><${JobTag} number=${number} />${unit ? html`<span class="pay-unit" data-unit>${unit}</span>` : null}${detail ? html`<span>${detail}</span>` : null}</span>
       ${note ? html`<span class="pay-linenote">${note}</span>` : null}
       ${badge || null}</span>
     <span class="pay-amt">${amount}</span>`;

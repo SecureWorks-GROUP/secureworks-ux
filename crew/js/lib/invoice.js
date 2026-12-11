@@ -88,6 +88,34 @@ function entryOf(card) {
   return { date: (e.work_date || '').slice(0, 10), start: String(e.start_time).slice(0, 5), finish: String(e.finish_time).slice(0, 5), breakMin: Number(e.break_minutes) || 0 };
 }
 
+// ---- the part of the business each line is charged to (owner, 11 Dec 2026) ----
+// The server sends the list (my_hours `business_units`) and each job's starting
+// pick (`business_unit_default`). One pick per job: every line for a job goes to
+// the same place, and a pick never changes the money. With no list the lines
+// carry no pick and each is charged by its job, as before.
+/** The units the server offers this week: [{ key, label }], or [] when it sent none. */
+export function businessUnits(hours) {
+  const list = hours && Array.isArray(hours.business_units) ? hours.business_units : [];
+  return list.filter((u) => u && typeof u.key === 'string' && u.key && typeof u.label === 'string' && u.label);
+}
+/** The draft key that holds a job's pick (a line with no job holds its own). */
+export function unitPickKey(line) { return 'unit:' + (line.jobId ? String(line.jobId) : line.key); }
+/** Puts each line's unit on it: the trade's pick for the job, else the job's starting pick. */
+function withUnits(lines, units, edits) {
+  if (!units.length) return lines;
+  const offered = new Map(units.map((u) => [u.key, u.label]));
+  const jobDefault = new Map();
+  for (const l of lines) if (l.jobId && l.unitDefault && offered.has(l.unitDefault) && !jobDefault.has(String(l.jobId))) jobDefault.set(String(l.jobId), l.unitDefault);
+  return lines.map((l) => {
+    if (l.kind === 'deduction' || l.kind === 'reimbursement') return l;
+    const own = l.unitDefault && offered.has(l.unitDefault) ? l.unitDefault : null;
+    const start = own || (l.jobId ? jobDefault.get(String(l.jobId)) || null : null);
+    const pick = (edits[unitPickKey(l)] || {}).unit;
+    const unit = pick && offered.has(pick) ? pick : start;
+    return { ...l, unit, unitLabel: unit ? offered.get(unit) : '', unitStart: start, unitPicked: Boolean(pick && offered.has(pick) && pick !== start) };
+  });
+}
+
 /**
  * Lines for a week from my_hours, the trade's saved edits and anything they added.
  * draft = { edits: { [key]: {...} }, added: [line], lumps: [{ id, description, amount }], gst, notes }
@@ -112,7 +140,8 @@ export function buildLines(hours, draft, { workOrders = [], perMetre = false, jo
     const clocked = card.hours_worked != null ? Number(card.hours_worked) : null;
     const base = {
       jobId: job.id, jobNumber: job.job_number || '', title: jobTitle(job), suburb: job.site_suburb || '', client: job.client_name || '', vertical: verticalOf(job), jobType: job.type || '',
-      mode: m.mode, canCommission: m.canCommission, agreed: m.agreed, billed: card.work_order_billed || null, bookedDate, sentBack: card.previous_entry || null
+      mode: m.mode, canCommission: m.canCommission, agreed: m.agreed, billed: card.work_order_billed || null, bookedDate, sentBack: card.previous_entry || null,
+      unitDefault: card.business_unit_default || null
     };
     if (!m.mode) {
       // Not known how this job is billed. Never opened as hours, never sent.
@@ -174,6 +203,7 @@ export function buildLines(hours, draft, { workOrders = [], perMetre = false, jo
       // A job the trade added: how it is billed is asked of the server every time.
       const m = jobModes ? readMode(jobModes[a.jobId] || null, false) : { mode: null, canCommission: null, agreed: null };
       merged.mode = m.mode; merged.canCommission = m.canCommission; merged.agreed = m.agreed; merged.billed = (jobModes && jobModes[a.jobId] && jobModes[a.jobId].work_order_billed) || null;
+      merged.unitDefault = (jobModes && jobModes[a.jobId] && jobModes[a.jobId].business_unit_default) || null;
       if (!m.mode || m.mode === 'group_work_order') { lines.push({ ...merged, kind: 'unknown', unknown: true, viaGroup: m.mode === 'group_work_order', modePending: !jobModes }); continue; }
       const want = edit.kind || a.kind;
       const kind = want === 'commission' ? (m.canCommission === true ? 'commission' : null) : want === 'work_order' ? (m.mode === 'work_order' ? 'work_order' : null) : null;
@@ -191,7 +221,7 @@ export function buildLines(hours, draft, { workOrders = [], perMetre = false, jo
     if (!lp) continue;
     lines.push({ key: 'lump:' + lp.id, lumpId: lp.id, kind: 'deduction', title: String(lp.description || '').trim() || 'Adjustment amount', description: String(lp.description || '').trim(), amount: Math.abs(Number(lp.amount) || 0), date: '', added: true, off: false });
   }
-  return lines.sort((x, y) => String(x.date || '9').localeCompare(String(y.date || '9')) || x.title.localeCompare(y.title));
+  return withUnits(lines, businessUnits(hours), edits).sort((x, y) => String(x.date || '9').localeCompare(String(y.date || '9')) || x.title.localeCompare(y.title));
 }
 function num(v) { const n = Number(v); return v === '' || v == null || isNaN(n) ? null : n; }
 
@@ -302,19 +332,21 @@ export function buildSubmit(lines, { monday, gstOn, notes, rateEditable }) {
     // An amount taken off the whole invoice is never sent (the server refuses it): see lineProblem.
     if (l.kind === 'deduction') continue;
     const jobRef = { job_id: l.jobId || null, job_number: l.jobNumber || '', division: l.jobType || '', client_name: l.client || '' };
+    // The part of the business this line is charged to: only when the server offered a list.
+    const unit = l.unit ? { business_unit: l.unit } : {};
     if (l.kind === 'hours') {
       const hours = lineHours(l);
       const overMs = l.vertical === 'makesafe' && hours > 2;
       if (l.assignmentId) {
         const typed = rateEditable && l.rate > 0 && Math.abs(l.rate - l.usualRate) > 0.004;
         const item = { assignment_id: l.assignmentId, hours, work_date: l.date, start_time: l.start, finish_time: l.finish, break_minutes: l.breakMin || 0,
-          rate: l.rate, rate_source: typed ? 'client_entered' : 'server_resolved', description: (l.description || '').trim(), manually_added: false };
+          rate: l.rate, rate_source: typed ? 'client_entered' : 'server_resolved', description: (l.description || '').trim(), manually_added: false, ...unit };
         if (overMs) item.justification = (l.justification || '').trim();
         manual_assignments.push(item);
       } else {
         const item = { type: 'Labour', row_type: 'labour', description: (l.description || '').trim(), quantity: hours, unit: 'hr', rate: l.rate,
           date: l.date, work_date: l.date, start_time: l.start, finish_time: l.finish, break_minutes: l.breakMin || 0, ...jobRef,
-          manually_added: true, source: 'manual_job_search', rate_source: 'client_entered', client_rate_entered: true };
+          manually_added: true, source: 'manual_job_search', rate_source: 'client_entered', client_rate_entered: true, ...unit };
         if (overMs) item.justification = (l.justification || '').trim();
         extra_items.push(item);
       }
@@ -325,13 +357,13 @@ export function buildSubmit(lines, { monday, gstOn, notes, rateEditable }) {
       const audit = off > 0 ? `WO $${l.amount} less crew $${off} = net $${net}` : `Work order ${l.woNumber || l.jobNumber}`.trim();
       extra_items.push({ type: 'Work Order', row_type: 'work_order', description: (l.description || '').trim() ? `${audit}. ${l.description.trim()}` : audit,
         quantity: 1, unit: 'ea', rate: net, wo_allocated: l.amount, work_order_id: l.workOrderId || null, wo_labour_deduction: off, wo_labour_lines: [...helperLines, ...chargeLines],
-        date: l.date, ...jobRef, manually_added: Boolean(l.added), source: l.added ? 'manual_job_search' : 'assigned_card', rate_source: 'client_entered', client_rate_entered: true });
+        date: l.date, ...jobRef, manually_added: Boolean(l.added), source: l.added ? 'manual_job_search' : 'assigned_card', rate_source: 'client_entered', client_rate_entered: true, ...unit });
     } else if (l.kind === 'commission') {
       extra_items.push({ type: 'Commission', row_type: 'commission', description: `Commission, ${[l.jobNumber, l.client].filter(Boolean).join(', ')}`, quantity: 1, unit: 'ea', rate: Number(l.amount), commission_amount: Number(l.amount),
-        date: l.date, ...jobRef, manually_added: Boolean(l.added), source: l.added ? 'manual_job_search' : 'assigned_card', rate_source: 'client_entered', client_rate_entered: true });
+        date: l.date, ...jobRef, manually_added: Boolean(l.added), source: l.added ? 'manual_job_search' : 'assigned_card', rate_source: 'client_entered', client_rate_entered: true, ...unit });
     } else {
       extra_items.push({ type: l.type || 'Other', row_type: String(l.type || 'other').toLowerCase(), description: (l.description || '').trim(), quantity: 1, unit: 'ea', rate: Number(l.amount),
-        date: l.date, ...jobRef, manually_added: true, source: 'manual', rate_source: 'client_entered', client_rate_entered: true });
+        date: l.date, ...jobRef, manually_added: true, source: 'manual', rate_source: 'client_entered', client_rate_entered: true, ...unit });
     }
   }
   return { week_start: monday, manual_assignments, extra_items, notes: (notes || '').trim(), gst_on: Boolean(gstOn) };
@@ -414,8 +446,11 @@ export function draftFromBuilder(builder, hours) {
   const mine = new Map(((hours && hours.assignments) || []).map((a) => [String(a.id), a]));
   const dismissed = new Set((builder.dismissedKeys || []).map(String));
   const grouped = {}; // 'wo:<job>' | 'co:<job>' -> cards in that mode
+  // The part of the business the trade picked for a job, kept on its cards.
+  const keepUnit = (jobId, unit) => { if (jobId && typeof unit === 'string' && unit) out.edits['unit:' + jobId] = { unit }; };
   for (const c of builder.jobCards || []) {
     if (!c || typeof c !== 'object') continue;
+    if (c.included !== false) keepUnit(c.job_id || (c.assignment_id && mine.has(String(c.assignment_id)) ? ((mine.get(String(c.assignment_id)).jobs || {}).id || mine.get(String(c.assignment_id)).job_id) : null), c.business_unit);
     const times = cardTimes(c);
     const wantsCo = c.commission_mode === true && (c.mode_picked === true || Number(c.commission_amount) > 0);
     const wantsWo = !wantsCo && c.wo_mode === true && (c.mode_picked === true || Number(c.wo_allocated) > 0 || (Array.isArray(c.wo_labour_lines) && c.wo_labour_lines.length > 0));
@@ -480,6 +515,7 @@ export function draftFromBuilder(builder, hours) {
       out.added.push({ key: x.key || 'receipt:' + x.receiptId, kind: 'reimbursement', receiptId: x.receiptId, title: 'Reimbursement (receipt)' });
       continue;
     }
+    if (r.business_unit) out.edits['unit:' + (r.job_id || x.key || 'add:row:' + out.added.length)] = { unit: String(r.business_unit) };
     out.added.push({ key: x.key || 'add:row:' + out.added.length, kind: 'other', type: x.type || 'Other', jobId: r.job_id || null, jobNumber: r.job_text || '', title: x.title || r.job_text || 'Job', suburb: x.suburb || '', client: r.client_name || '', vertical: x.vertical || 'other', jobType: r.division || '', date: r.date || '', amount: Number(r.amount) || 0, description: r.description || '' });
   }
   for (const lp of builder.invLumpLines || []) if (lp && (lp.description || Number(lp.amount))) out.lumps.push({ id: lp.id || 'il-' + out.lumps.length, description: lp.description || '', amount: Math.abs(Number(lp.amount) || 0) });
@@ -501,6 +537,9 @@ export function builderFromDraft(hours, draft, lines, { monday, gstOn }) {
   const ofCard = new Map();
   for (const l of lines) (l.cardKeys || []).forEach((k, i) => ofCard.set(k, { line: l, first: i === 0 }));
   const unavailable = Boolean(hours && hours.invoice_mode_unavailable === true);
+  // The trade's pick for a job goes on each of its cards (and comes off when there is none).
+  const unitOf = (pickKey) => { const u = (edits[pickKey] || {}).unit; return typeof u === 'string' && u ? u : null; };
+  const stampUnit = (row, pickKey) => { const u = unitOf(pickKey); if (u) row.business_unit = u; else delete row.business_unit; return row; };
   const cards = []; const used = new Set();
   for (const a of (hours && hours.assignments) || []) {
     if (!a || !a.scheduled_date) continue;
@@ -513,6 +552,7 @@ export function builderFromDraft(hours, draft, lines, { monday, gstOn }) {
     if (dismissed.has(key)) { if (off) continue; dismissed.delete(key); }
     const card = { ...(prior.get(key) || {}), assignment_id: a.id, job_id: job.id || a.job_id || null, job_number: job.job_number || '', client_name: job.client_name || '', site_suburb: job.site_suburb || '', job_type: job.type || '', scheduled_date: String(a.scheduled_date).slice(0, 10), source_key: key };
     if (card.included == null) card.included = true;
+    if (card.job_id) stampUnit(card, 'unit:' + card.job_id);
     if (m.mode) Object.assign(card, { invoice_mode: m.mode, can_claim_commission: m.canCommission, invoice_mode_checked: true });
     if (own && own.kind === 'hours') {
       const h = lineHours(own);
@@ -557,8 +597,8 @@ export function builderFromDraft(hours, draft, lines, { monday, gstOn }) {
       continue;
     }
     if (a.kind === 'other') {
-      rows.push({ date: l.date || '', job_id: l.jobId || null, job_text: l.jobNumber || '', description: l.description || '', division: l.jobType || '', hours: 0, rate: 0, amount: Number(l.amount) || 0, start_time: '', finish_time: '', break_minutes: 0, client_name: l.client || '', _source: 'crew_app',
-        crew_line: { key: a.key, type: l.type || 'Other', title: l.title || '', suburb: l.suburb || '', vertical: l.vertical || 'other' } });
+      rows.push(stampUnit({ date: l.date || '', job_id: l.jobId || null, job_text: l.jobNumber || '', description: l.description || '', division: l.jobType || '', hours: 0, rate: 0, amount: Number(l.amount) || 0, start_time: '', finish_time: '', break_minutes: 0, client_name: l.client || '', _source: 'crew_app',
+        crew_line: { key: a.key, type: l.type || 'Other', title: l.title || '', suburb: l.suburb || '', vertical: l.vertical || 'other' } }, 'unit:' + (l.jobId || a.key)));
       continue;
     }
     const want = l.unknown ? (edits[a.key] && edits[a.key].kind) || a.kind : l.kind;
@@ -567,6 +607,7 @@ export function builderFromDraft(hours, draft, lines, { monday, gstOn }) {
     const card = { ...was, assignment_id: null, manually_added: true, job_id: l.jobId || null, job_number: l.jobNumber || '', client_name: l.client || '', site_suburb: l.suburb || '', job_type: l.jobType || '', scheduled_date: l.date || '', included: true,
       wo_mode: want === 'work_order', commission_mode: want === 'commission', mode_picked: want !== 'hours', description: l.description || '', crew_key: a.key, crew_title: l.title || '' };
     delete card.source_key;
+    stampUnit(card, 'unit:' + (l.jobId || a.key));
     if (want === 'hours') {
       Object.assign(card, { work_date: l.date || '', start_time: l.start || '', finish_time: l.finish || '', break_minutes: l.breakMin == null ? 0 : l.breakMin, hours: isNaN(h) ? null : h, rate: l.rate || 0, rate_source: 'client_entered', typed_rate: l.rate > 0 ? l.rate : null });
       if ((l.start || l.finish) && l.breakMin == null) card.crew_break_unset = true; else delete card.crew_break_unset;

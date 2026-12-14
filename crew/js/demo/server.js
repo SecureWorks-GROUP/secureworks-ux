@@ -121,6 +121,14 @@ export function createDemoServer(persona) {
       const wo = db.jobWorkOrders[j.id] || null;
       return { schema: 'trade-job-work-order.v1', job_id: j.id, work_order: wo ? { ...wo, agreed_labour_ex: undefined } : null, reason: wo ? null : 'no_approved_work_order', can_report_variation: onJob(j.id), my_variations: [] };
     },
+    my_work_order_pack(p) {
+      const j = db.job(p.job_id); if (!j) fail(404, { error: 'Job not found' });
+      if (!onJob(j.id)) fail(403, { code: 'not_allocated', error: 'Not on this job' });
+      if (!db.jobWorkOrders[j.id]) fail(409, { code: 'no_approved_work_order', error: 'No approved work order' });
+      // A one-page stand-in PDF, made up like the rest of the demo.
+      const pdf = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF';
+      return { pdf_base64: btoa(pdf), file_name: `Work order - ${j.job_number}.pdf` };
+    },
     clock_event(p, b) {
       const a = db.assignments.find((x) => x.id === b.assignment_id);
       if (!a) fail(404, { error: 'Assignment not found' });

@@ -376,9 +376,49 @@ function Overview({ jobId, job, data, vertical, user, crew, myRows, onJob, viewO
         ${also.map((r) => bookingRow(r, 'Also booked'))}
         <${KV} k="Time recorded" v=${fmtHrs(hours)} onClick=${() => go('/pay/week/' + mondayOf(key.date && key.date <= today ? key.date : today))} />
         ${payType ? html`<${KV} k="Pay type" v=${payType} />` : null}
+        ${viewOnly ? null : html`<${KV} k="Work order" v="Open PDF" nav onClick=${() => openMyWorkOrder(jobId)} />`}
       </div>
     <//>` : null}`;
 }
+
+// <crew-own-work-order>
+// The trade's own work order PDF (Jan, 14 Dec 2026: "he should be able to see
+// his own work order"; Marnin, 8 Dec: "trades should be able to view work
+// orders"). The same ops-api my_work_order_pack the old app's "Open my work
+// order (PDF)" uses: drawn fresh from the records for the signed-in trade only
+// (their own work orders and the job's shared one, never another trade's), and
+// the server decides access and says why when there is nothing to show. Read only.
+const WORK_ORDER_PACK_REFUSALS = {
+  no_approved_work_order: 'There is no approved work order on this job yet.',
+  work_order_amount_missing: 'The office has not set the work order amount yet.',
+  work_order_pack_off: 'Work order PDFs are not switched on yet.',
+  not_allocated: 'You are not on this job, so there is no work order for you.'
+};
+export function workOrderPackRefusal(err) {
+  const code = (err && ((err.body && err.body.code) || err.code)) || '';
+  return WORK_ORDER_PACK_REFUSALS[code] || friendly(err);
+}
+async function openMyWorkOrder(jobId) {
+  // Open the tab inside the tap so a phone does not block it.
+  let win = null;
+  try { win = window.open('', '_blank'); } catch { win = null; }
+  try {
+    const res = await api('my_work_order_pack', { job_id: jobId }, null, { keepSession: true, timeout: 45000 });
+    if (!res || !res.pdf_base64) throw new Error('The work order came back empty. Try again.');
+    const bin = atob(res.pdf_base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    if (win && !win.closed) { win.location.href = url; return; }
+    const a = document.createElement('a');
+    a.href = url; a.download = res.file_name || 'Work order.pdf';
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch (err) {
+    if (win && !win.closed) { try { win.close(); } catch { /* already gone */ } }
+    toast(workOrderPackRefusal(err), { kind: 'bad' });
+  }
+}
+// </crew-own-work-order>
 
 // ---------------------------------------------------------------- crew ----
 function openCrew(jobId) { openOverlay((close) => html`<${CrewSheet} jobId=${jobId} onClose=${close} />`); }

@@ -13,15 +13,21 @@ async function openJob(page, jobId) {
   await page.evaluate((id) => { location.hash = '#/job/' + id; }, jobId);
 }
 
-test('the trade opens their own work order PDF from the job', async ({ page, context }) => {
+test('the trade opens their own work order PDF from the job', async ({ page }) => {
   const errors = watchErrors(page);
   await openJob(page, 'j-joon');
+  // The headless shell has no PDF viewer, so record the tab the app opens
+  // instead of loading the PDF in it.
+  await page.evaluate(() => {
+    window.__opened = [];
+    window.open = () => { const tab = { closed: false, location: { href: 'about:blank' }, close() { this.closed = true; } }; window.__opened.push(tab); return tab; };
+  });
   const row = page.getByRole('button', { name: /Work order\s*Open PDF/ });
   await expect(row).toBeVisible();
-  const popup = context.waitForEvent('page');
   await row.click();
-  const tab = await popup;
-  await expect.poll(() => tab.url()).toMatch(/^blob:/);
+  await expect.poll(() => page.evaluate(() => window.__opened.map((t) => t.location.href))).toEqual([expect.stringMatching(/^blob:/)]);
+  const pdf = await page.evaluate(async () => { const r = await fetch(window.__opened[0].location.href); return { type: r.headers.get('content-type'), head: (await r.text()).slice(0, 8) }; });
+  expect(pdf).toEqual({ type: 'application/pdf', head: '%PDF-1.4' });
   expect(errors).toEqual([]);
 });
 

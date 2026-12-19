@@ -6,7 +6,7 @@ import { api, ApiError, friendly } from '../lib/api.js';
 import { local, invalidate } from '../lib/store.js';
 import { go, back, useRoute } from '../lib/router.js';
 import { fmtWeek, fmtDow, fmtDom, fmtDate, addDays, hoursBetween, tsToDate } from '../lib/dates.js';
-import { lineHours, lineAmount, lineProblem, buildSubmit, invoiceForWeek, helpersTotal, UNKNOWN_MODE_WORDS } from '../lib/invoice.js';
+import { lineHours, lineAmount, lineProblem, buildSubmit, invoiceForWeek, helpersTotal, UNKNOWN_MODE_WORDS, BILLED_IN_FULL_WORDS } from '../lib/invoice.js';
 import { refreshReceiptLine, receiptSendFacts } from '../lib/reimbursements.js';
 import { bookMyself } from '../lib/data.js';
 import { Page, Button, StatusBadge, Field, Toggle, SkelRows, LoadError, toast, ask, buzz } from '../ui/kit.js';
@@ -222,7 +222,7 @@ export function Review({ monday: mondayParam }) {
         })}<//>` : null}
         ${unknown.length ? html`<${PayGroup} label="Not on this invoice">${unknown.map((l) => html`<${PayLine} key=${l.key} title=${l.title} number=${l.jobNumber} detail=${dayWords(l.date)} tone="mute"
           note=${l.viaGroup ? 'Paid through the group work order' : l.modeFailed ? 'Could not check how this job is billed' : l.modePending ? 'Checking how this job is billed' : UNKNOWN_MODE_WORDS} amount="" onClick=${() => w.edit(l)} />`)}<//>` : null}
-        ${leftOff.length ? html`<${PayGroup} label="Left off this invoice">${leftOff.map((l) => html`<${PayLine} key=${l.key} title=${l.title} number=${l.jobNumber} detail=${dayWords(l.date)} tone="mute" amount="" onClick=${() => w.edit(l)} />`)}<//>` : null}
+        ${leftOff.length ? html`<${PayGroup} label="Left off this invoice">${leftOff.map((l) => html`<${PayLine} key=${l.key} title=${l.title} number=${l.jobNumber} detail=${dayWords(l.date)} tone="mute" note=${l.billedInFull ? BILLED_IN_FULL_WORDS : ''} amount="" onClick=${() => w.edit(l)} />`)}<//>` : null}
         ${repaid.length ? html`<${PayGroup} label="Expenses, repaid separately">${repaid.map((e) => html`<${PayLine} key=${e.id} title=${e.vendor_name || 'Receipt'} number=${e.jobs && e.jobs.job_number} detail=${[e.receipt_date ? fmtDate(e.receipt_date.slice(0, 10)) : '', EXPENSE_STATE[String(e.status || '').toLowerCase()] || 'with the office'].filter(Boolean).join(' · ')}
           tone="mute" amount=${num(e.total_amount) != null ? cash(e.total_amount) : ''} onClick=${() => go('/pay/receipts')} />`)}<//>` : null}
       </div>

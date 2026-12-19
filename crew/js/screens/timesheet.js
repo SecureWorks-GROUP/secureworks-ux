@@ -11,7 +11,7 @@ import { todayISO, mondayOf, addDays, fmtDay, fmtMoney, hoursBetween, fmtDow, fm
 import { verticalOf, jobTitle } from '../lib/model.js';
 import {
   buildLines, lineProblem, estimate, pickableDays, invoiceForWeek, sentBackForWeek, invoicePays, readMode,
-  draftFromBuilder, builderFromDraft, draftSaveBody, foreignDraftLines, oldAppLines, withoutOldAppLines, UNKNOWN_MODE_WORDS
+  draftFromBuilder, builderFromDraft, draftSaveBody, foreignDraftLines, oldAppLines, withoutOldAppLines, UNKNOWN_MODE_WORDS, BILLED_IN_FULL_WORDS
 } from '../lib/invoice.js';
 import { receiptsEnabled, receiptProblem, receiptLine } from '../lib/reimbursements.js';
 import { bookMyself, useJob } from '../lib/data.js';
@@ -477,7 +477,8 @@ function LineSheet({ line, ctx, onSave, onClose }) {
         <${Field} label=${line.kind === 'commission' ? 'Commission amount (before GST)' : line.kind === 'deduction' ? 'Adjustment amount (before GST)' : 'Amount (before GST)'}><input class="input big" type="number" inputmode="decimal" min="0" value=${f.amount} onInput=${(e) => set('amount', e.currentTarget.value)} placeholder="$" /><//>
         ${line.kind !== 'commission' ? html`<${Field} label="What it is for"><input class="input" value=${f.description} onInput=${(e) => set('description', e.currentTarget.value)} /><//>` : null}
       `}
-      ${line.added || simple ? null : html`<${Toggle} label="Leave this off the invoice" hint="For a day you were booked but did not work." checked=${f.off} onChange=${(v) => set('off', v)} />`}
+      ${line.billedInFull ? html`<p class="t-small" data-billed-in-full>${BILLED_IN_FULL_WORDS}, so it stays off this one. Ask the office if it needs changing.</p>`
+        : line.added || simple ? null : html`<${Toggle} label="Leave this off the invoice" hint="For a day you were booked but did not work." checked=${f.off} onChange=${(v) => set('off', v)} />`}
       ${canSwitchToWo || canSwitchToHours || canCommission ? html`<div class="stack tight pay-switch">
         <span class="t-cap">Paid a different way on this job?</span>
         ${canSwitchToWo ? html`<${Button} kind="line" small onClick=${() => switchTo('work_order', shut)}>Bill it as a work order<//>` : null}

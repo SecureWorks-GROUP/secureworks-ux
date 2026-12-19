@@ -62,6 +62,19 @@ export function readMode(row, unavailable) {
   return { mode, canCommission: row.can_claim_commission === true ? true : row.can_claim_commission === false ? false : null, agreed };
 }
 export const UNKNOWN_MODE_WORDS = 'Ask the office how this job is billed';
+/**
+ * The server's work_order_billed says nothing is left to bill on the job's
+ * work orders (every one billed on earlier invoices). Such a line is never
+ * sent: the office system refuses it and that refusal stops the whole invoice
+ * (Jean, Gwelup, 18 Dec 2026). Only the server's figures decide it; a missing
+ * or unreadable view is never read as billed in full.
+ */
+export function woBilledInFull(v) {
+  if (!v || v.allowed_ex == null || v.left_ex == null || v.left_ex === '') return false;
+  const allowed = Number(v.allowed_ex); const left = Number(v.left_ex);
+  return isFinite(allowed) && allowed > 0 && isFinite(left) && Math.round(left * 100) <= 0;
+}
+export const BILLED_IN_FULL_WORDS = 'Billed in full on an earlier invoice';
 /** Jobs this week that are paid through a group work order: never a line on the weekly invoice. */
 export function groupRouteJobs(hours) {
   const out = []; const seen = new Set();
@@ -134,12 +147,13 @@ export function buildLines(hours, draft, { workOrders = [], perMetre = false, jo
       if (!line) {
         const e2 = edits[k] || {};
         const bound = kind === 'work_order' ? workOrders.find((w) => w.job_id === job.id && (w.can_add_to_weekly_invoice || w.can_invoice)) : null;
-        line = { ...base, key: k, kind, assignmentIds: [], cardKeys: [], date: bookedDate, days: [], dayCards: [],
+        const billedInFull = kind === 'work_order' && base.agreed != null && woBilledInFull(base.billed);
+        line = { ...base, key: k, kind, billedInFull, assignmentIds: [], cardKeys: [], date: bookedDate, days: [], dayCards: [],
           workOrderId: bound ? bound.id : null, woNumber: bound ? bound.wo_number : '',
           amount: kind === 'work_order' ? (base.agreed != null ? base.agreed : bound ? Number(bound.subtotal) || 0 : num(e2.amount)) : num(e2.amount),
           amountLocked: kind === 'work_order' && (base.agreed != null || Boolean(bound)),
           helpers: e2.helpers || [], charges: bound ? (bound.negative_charges || []) : [], chargeIds: e2.chargeIds || [],
-          description: e2.description || '', off: Boolean(e2.off), picked: Boolean(picked) };
+          description: e2.description || '', off: billedInFull || Boolean(e2.off), picked: Boolean(picked) };
         woByJob.set(k, line); lines.push(line);
       }
       line.assignmentIds.push(card.id); line.cardKeys.push(key); line.days.push(bookedDate);

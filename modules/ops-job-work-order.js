@@ -195,7 +195,7 @@ var JobWorkOrderOps = (function () {
       }
     }
     opts.officeReview = _state.invoiceLinesState !== 'loading' && officeReviewWanted(opts.lines);
-    if (opts.officeReview) opts.ownReviewLines = ownReviewLines();
+    if (opts.officeReview) setOwnReviewLines(opts);
     return C.renderOverviewCard(data.job_work_order || null, _state.data === data ? _state.detail : null, opts);
   }
 
@@ -819,17 +819,22 @@ var JobWorkOrderOps = (function () {
   // The payee belongs to an invoice, not to the whole job. Read the list
   // before its fields are merged with the less detailed work-order rows.
   // This only guides the screen. The server still decides every review.
-  function ownReviewLines() {
-    var own = new Set(_state.refusedOwnLines);
+  function setOwnReviewLines(opts) {
+    opts.ownReviewLines = new Set(_state.refusedOwnLines);
+    opts.ownApprovalLines = new Set();
     var auth = window.SECUREWORKS_CLOUD && window.SECUREWORKS_CLOUD.auth;
     var viewer = auth && typeof auth.getUser === 'function' && auth.getUser();
-    if (!viewer || !viewer.id) return own;
+    if (!viewer || !viewer.id) return;
     (_state.invoiceLines || []).forEach(function (line) {
       if (!line || !line.id) return;
       var invoice = Array.isArray(line.trade_invoices) ? line.trade_invoices[0] : line.trade_invoices;
-      if (invoice && invoice.user_id === viewer.id) own.add(String(line.id));
+      if (!invoice || invoice.user_id !== viewer.id) return;
+      var id = String(line.id);
+      opts.ownReviewLines.add(id);
+      if (line.can_approve_own_share === true && !_state.refusedOwnLines.has(id)) {
+        opts.ownApprovalLines.add(id);
+      }
     });
-    return own;
   }
 
   function isUnknownAction(err) {
@@ -867,6 +872,12 @@ var JobWorkOrderOps = (function () {
     var noteEl = row && row.querySelector('[data-office-line-note]');
     var note = noteEl ? String(noteEl.value || '').trim() : '';
     var body = { line_id: lineId, decision: decision };
+    var ownButton = row && row.querySelector('[data-approve-own-share]');
+    if (ownButton) {
+      if (decision !== 'approve' || ownButton.disabled) return;
+      ownButton.disabled = true;
+      body.approve_own_share = true;
+    }
     if (note) body.note = note.slice(0, 2000);
     var seq = _state.seq;
     opsPost('review_crew_invoice_line', body).then(function (res) {

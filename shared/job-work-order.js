@@ -1688,6 +1688,10 @@ var JobWorkOrderCore = (function () {
           if (own || l.invoiceStatus === 'pushed_to_xero') {
             if (l.invoiceStatus === 'pushed_to_xero') {
               h += '<div class="jwo-line-note">Sent to Xero.</div>';
+            } else if (own && l.officeReview.key === 'awaiting' && opts.ownApprovalLines &&
+                opts.ownApprovalLines.has(l.officeReview.lineId)) {
+              h += '<div class="jwo-line-note">This is your crew share. Once the crew is ready, the bill goes to Xero as a draft for review.</div>';
+              h += '<div class="jwo-office-review-actions"><button type="button" class="btn btn-secondary btn-sm" data-office-line-decision="approve" data-approve-own-share>Approve my share</button></div>';
             } else if (l.officeReview.key !== 'approved') {
               h += '<div class="jwo-line-note">This invoice is payable to you. Ask another office reviewer to check it.</div>';
             }

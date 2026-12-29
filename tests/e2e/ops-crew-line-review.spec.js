@@ -177,6 +177,54 @@ test('one job, separate shares: only the other unpaid crew share can be reviewed
   ]);
 });
 
+test('server-authorised own share offers approval only and closes after approval', async ({ page }) => {
+  await page.goto('/ops.html');
+  const data = job();
+  const share = {
+    id: 'own', trade_name: 'Crew', line_type: 'group share', office_review_status: 'awaiting',
+    trade_invoices: { user_id: 'viewer', status: 'pending_acknowledgment' },
+    can_approve_own_share: true,
+  };
+  data.job_work_order.lines = [{ trade_invoice_line_id: 'own', line_type: 'group share' }];
+  await openOverview(page, data, {
+    job_work_order: data.job_work_order,
+    list_trade_invoice_lines: { lines: [
+      share,
+      { ...share, id: 'held', can_approve_own_share: false },
+      { ...share, id: 'later', office_review_status: 'queried' },
+    ] },
+    review_crew_invoice_line: { line_id: 'own', office_review_status: 'approved', ready_for_xero_push: true, xero_push: 'held' },
+  }, 'ops_manager');
+  const own = page.locator('[data-office-line-review="own"]');
+  await expect(own.locator('button')).toHaveText(['Approve my share']);
+  await expect(own).toContainText('draft for review');
+  await expect(page.locator('[data-office-line-review] button')).toHaveCount(1);
+  await own.getByRole('button', { name: 'Approve my share' }).click();
+  await expect(own).toContainText('Approved for the bill');
+  await expect(own.locator('button')).toHaveCount(0);
+  await expect(page.locator('#jdOverview')).toContainText('Held for the whole crew');
+  expect(await page.evaluate(() => window.__calls.filter(c => c.method === 'POST'))).toEqual([
+    { method: 'POST', action: 'review_crew_invoice_line', body: { line_id: 'own', decision: 'approve', approve_own_share: true } },
+  ]);
+});
+
+test('a stale own approval offer is removed after the server refuses it', async ({ page }) => {
+  await page.goto('/ops.html');
+  const data = job();
+  await openOverview(page, data, {
+    job_work_order: data.job_work_order,
+    list_trade_invoice_lines: { lines: [{
+      id: 'own', trade_name: 'Crew', line_type: 'group share', office_review_status: 'awaiting',
+      can_approve_own_share: true, trade_invoices: [{ user_id: 'viewer', status: 'pending_acknowledgment' }],
+    }] },
+    review_crew_invoice_line: { reject: { message: 'Refused', code: 'self_approval_forbidden', status: 403 } },
+  }, 'ops_manager');
+  const own = page.locator('[data-office-line-review="own"]');
+  await own.getByRole('button', { name: 'Approve my share' }).click();
+  await expect(own).toContainText('Ask another office reviewer');
+  await expect(own.locator('button')).toHaveCount(0);
+});
+
 test('a server self-review refusal on an incomplete read only locks the refused line', async ({ page }) => {
   await page.goto('/ops.html');
   const data = job();

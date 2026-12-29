@@ -239,6 +239,7 @@
       if (s.review === 'rejected') return pill('Sent back','bad','data-group-pill');
       return pill('Submitted','info','data-group-pill');
     }
+    if (g.discovery && g.discovery.reason === 'did_not_work') return pill('Did not work','ok','data-group-pill');
     if (removed(g)) return pill('Removed by office','no','data-group-pill');
     if (notMember(g)) return pill('Office to check','no','data-group-pill');
     if (g.awaiting === 'needs_join') return pill('Join to invoice','info','data-group-pill');
@@ -409,14 +410,20 @@
     h += '<button type="button" class="gw-link" data-invoice-group-job="'+esc(g.job_id)+'" onclick="openJob(this.getAttribute(\'data-invoice-group-job\'))">Job details</button></div>';
     return h;
   }
+  function didNotWorkButton(g) {
+    if (!core() || !core().canMarkDidNotWork || !core().canMarkDidNotWork(g)) return '';
+    return '<button type="button" class="btn btn-secondary gw-btn" data-group-did-not-work="'+esc(g.group_id)+'" ' +
+      (busy || draftOf(g.group_id).saving ? 'disabled ' : '') +
+      'onclick="GroupWorkOrderInvoice.didNotWork(this.dataset.groupDidNotWork)">Did not do this job</button>';
+  }
   function panel(g) {
     if (removed(g)) return '<div class="gw-locked" data-group-removed style="margin-top:10px">'+esc(REMOVED_LINE)+'</div>'+links(g);
     if (notMember(g)) return '<div class="gw-locked" data-group-not-member style="margin-top:10px">'+esc((g.discovery && g.discovery.message) || 'The office needs to check this group.')+'</div>'+links(g);
     if (g.awaiting === 'needs_join') {
-      return '<button type="button" class="btn btn-primary gw-btn" data-invoice-group-join="'+esc(g.group_id)+'" '+(busy ? 'disabled ' : '')+'onclick="GroupWorkOrderInvoice.join(this.getAttribute(\'data-invoice-group-join\'))">Join group work order</button>'+links(g);
+      return '<button type="button" class="btn btn-primary gw-btn" data-invoice-group-join="'+esc(g.group_id)+'" '+(busy ? 'disabled ' : '')+'onclick="GroupWorkOrderInvoice.join(this.getAttribute(\'data-invoice-group-join\'))">Join group work order</button>'+didNotWorkButton(g)+links(g);
     }
     var n = 0, h = '';
-    if (crewHours(g).length || g.awaiting === 'needs_hours' || myTurn(g) || canLog(g)) h += sec(++n, 'Crew hours', crewHtml(g), 'data-group-step="hours"');
+    if (crewHours(g).length || g.awaiting === 'needs_hours' || myTurn(g) || canLog(g)) h += sec(++n, 'Crew hours', crewHtml(g)+didNotWorkButton(g), 'data-group-step="hours"');
     h += sec(++n, 'Client sign-off', signHtml(g), 'data-group-step="signoff"');
     h += sec(++n, 'Your share', shareHtml(g), 'data-group-step="share"');
     return h + links(g);
@@ -484,6 +491,9 @@
     }
     return list.map(function(g, i) {
       var id = esc(g.group_id);
+      if (g.discovery && g.discovery.reason === 'did_not_work') {
+        return head(g) + '<p class="gw-locked">'+esc(g.discovery.message)+'</p>' + links(g);
+      }
       return '<div data-invoice-group-link="'+id+'" data-invoice-pay-route="group">'+head(g)+(i === 0 ? (toggle || '') : '')
         + '<div class="gw-locked" style="margin-top:10px">Paid through its group work order. Add your hours there, under Group work orders above.</div>'
         + '<button type="button" class="gw-link gw-jump" data-invoice-group-goto="'+id+'" onclick="GroupWorkOrderInvoice.goTo(this.getAttribute(\'data-invoice-group-goto\'))">Go to the group work order</button></div>';
@@ -744,6 +754,21 @@
       if (d.saving) return;
       d[key] = String(value == null ? '' : value); d.error = ''; d.saved = '';
       if (rerender) changed();
+    },
+    didNotWork: function(id) {
+      var g = find(id), user = owner;
+      if (busy || !api || !g || draftOf(id).saving || !core().confirmDidNotWork(g)) return;
+      busy = id; changed();
+      api('group_did_not_work', null, { group_id: id, confirmed: true }).then(function(res) {
+        if (user !== owner) return;
+        if (!res || res.ok !== true || res.group_id !== id) throw new Error('Refresh to check whether your answer was saved.');
+        delete hoursDraft[id]; delete selected[id];
+        say('Recorded that you did not work on this job.');
+      }).catch(function(err) {
+        if (user === owner) say(err.message || 'Refresh to check whether your answer was saved.', true);
+      }).finally(function() {
+        if (user === owner) { busy = ''; load(true); changed(); }
+      });
     },
     saveHours: function(id) {
       var g = find(id), d = draftOf(id);

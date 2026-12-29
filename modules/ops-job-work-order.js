@@ -90,7 +90,7 @@ var JobWorkOrderOps = (function () {
 
   function resetFor(data) {
     if (_state.data === data) return;
-    _state = { data: data, jobId: data.job.id, detail: null, detailState: 'idle', invoiceLines: null, invoiceLinesState: 'idle', officeReviewEnabled: false, officeReviewCleared: false, busy: false, confirming: false, message: '', level: 'info', seq: _state.seq + 1, cv: freshCv() };
+    _state = { data: data, jobId: data.job.id, detail: null, detailState: 'idle', invoiceLines: null, invoiceLinesState: 'idle', officeReviewEnabled: false, officeReviewCleared: false, refusedOwnLines: new Set(), busy: false, confirming: false, message: '', level: 'info', seq: _state.seq + 1, cv: freshCv() };
   }
 
   function panelHtml(data) {
@@ -194,7 +194,8 @@ var JobWorkOrderOps = (function () {
         opts.linesState = 'ready';
       }
     }
-    opts.officeReview = officeReviewWanted(opts.lines);
+    opts.officeReview = _state.invoiceLinesState !== 'loading' && officeReviewWanted(opts.lines);
+    if (opts.officeReview) opts.ownReviewLines = ownReviewLines();
     return C.renderOverviewCard(data.job_work_order || null, _state.data === data ? _state.detail : null, opts);
   }
 
@@ -815,6 +816,22 @@ var JobWorkOrderOps = (function () {
     });
   }
 
+  // The payee belongs to an invoice, not to the whole job. Read the list
+  // before its fields are merged with the less detailed work-order rows.
+  // This only guides the screen. The server still decides every review.
+  function ownReviewLines() {
+    var own = new Set(_state.refusedOwnLines);
+    var auth = window.SECUREWORKS_CLOUD && window.SECUREWORKS_CLOUD.auth;
+    var viewer = auth && typeof auth.getUser === 'function' && auth.getUser();
+    if (!viewer || !viewer.id) return own;
+    (_state.invoiceLines || []).forEach(function (line) {
+      if (!line || !line.id) return;
+      var invoice = Array.isArray(line.trade_invoices) ? line.trade_invoices[0] : line.trade_invoices;
+      if (invoice && invoice.user_id === viewer.id) own.add(String(line.id));
+    });
+    return own;
+  }
+
   function isUnknownAction(err) {
     if (!err) return false;
     return String(err.code || '') === 'unknown_action' || /unknown action/i.test(String(err.message || ''));
@@ -888,6 +905,14 @@ var JobWorkOrderOps = (function () {
       if (seq !== _state.seq) return;
       if (isUnknownAction(e)) {
         _state.officeReviewCleared = true;
+        _state.message = '';
+        repaint();
+        return;
+      }
+      if (e && e.code === 'self_approval_forbidden') {
+        // A stale or incomplete list can omit the payee. Keep the refusal
+        // local to this line and this job read, leaving crewmates actionable.
+        _state.refusedOwnLines.add(String(lineId));
         _state.message = '';
         repaint();
         return;

@@ -1684,6 +1684,16 @@ var JobWorkOrderCore = (function () {
           h += '<tr data-office-line-review="' + esc(l.officeReview.lineId) + '" data-office-line-status="' + esc(l.officeReview.key) + '"><td colspan="' + (showMoney ? 4 : 3) + '">';
           h += '<div class="jwo-office-review">';
           h += '<div>' + esc(l.officeReview.label) + '</div>';
+          var own = opts.ownReviewLines && opts.ownReviewLines.has(l.officeReview.lineId);
+          if (own || l.invoiceStatus === 'pushed_to_xero') {
+            if (l.invoiceStatus === 'pushed_to_xero') {
+              h += '<div class="jwo-line-note">Sent to Xero.</div>';
+            } else if (l.officeReview.key !== 'approved') {
+              h += '<div class="jwo-line-note">This invoice is payable to you. Ask another office reviewer to check it.</div>';
+            }
+            h += '</div></td></tr>';
+            return;
+          }
           h += '<label class="jwo-line-note">Note <input data-office-line-note aria-label="Review note"></label>';
           h += '<div class="jwo-office-review-actions">';
           h += '<button type="button" class="btn btn-secondary btn-sm" data-office-line-decision="approve">Approve</button>';

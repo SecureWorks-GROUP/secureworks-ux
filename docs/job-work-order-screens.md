@@ -62,7 +62,11 @@ list says `office_review_enabled: true` or a line already has that status.
 A missing or blank status paints no Approve, Query or Reject control. Those
 three post `review_crew_invoice_line` with `line_id`, `decision` and an
 optional note. The signed-in payee sees their own status and, for a held
-line, a prompt to ask another office reviewer. Other crew on that job keep
+line, a prompt to ask another office reviewer. Only when the server returns
+`can_approve_own_share: true` for the signed-in payee's awaiting share does
+the card offer **Approve my share**. It posts `approve_own_share: true` with
+the approval. The server rechecks eligibility and Xero still receives drafts.
+Other crew on that job keep
 their own controls. An invoice already pushed to Xero shows its status only.
 The server enforces the payee check. If the list lacks payee data and the
 server returns `self_approval_forbidden`, only that line becomes read-only.

@@ -126,6 +126,19 @@ var GroupWorkOrderCore = (function () {
       '</div>';
   }
 
+  function canMarkDidNotWork(g) {
+    if (!g || !g.group_id || g.submitted || g.my_share != null || g.my_hours_approved || removedByOffice(g)) return false;
+    if (g.discovery && g.discovery.state === 'join') return true;
+    if (g.discovery && g.discovery.state !== 'member') return false;
+    return g.awaiting === 'needs_hours' && g.needs_hours === true &&
+      !(g.crew_hours || []).some(function(row) { return row.me && Number(row.hours) > 0; });
+  }
+
+  function confirmDidNotWork(g) {
+    return canMarkDidNotWork(g) && window.confirm('Did you miss the whole job' + (g.job_number ? ' ' + g.job_number : '') +
+      '? You will get no group share. Your booking stays. The crew may need a new sign-off. Only the office can put you back.');
+  }
+
   function tradeHtml(mode, raw, message) {
     if (mode === 'off') return '';
     var h = '<section data-group-wo aria-label="Group work order">';
@@ -160,6 +173,9 @@ var GroupWorkOrderCore = (function () {
       if (waiting[view.awaiting]) h += '<p data-group-wo-status>' + esc(waiting[view.awaiting]) + '</p>';
       if (needsMyApproval(view)) h += '<button type="button" data-group-wo-action="approve-hours">Confirm my hours</button>';
       if (view.awaiting !== 'frozen') h += hoursForm();
+    }
+    if ((mode === 'hours' || mode === 'join') && canMarkDidNotWork(raw)) {
+      h += '<button type="button" class="btn btn-secondary" data-group-wo-action="did-not-work">Did not do this job</button>';
     }
     if (message && mode !== 'error') h += '<p data-group-wo-msg>' + esc(message) + '</p>';
     h += '</section>';
@@ -324,6 +340,8 @@ var GroupWorkOrderCore = (function () {
     switchOn: switchOn,
     isOff: isOff,
     tradeMode: tradeMode,
+    canMarkDidNotWork: canMarkDidNotWork,
+    confirmDidNotWork: confirmDidNotWork,
     REMOVED_LINE: REMOVED_LINE,
     removedByOffice: removedByOffice,
     removalRefusal: removalRefusal,

@@ -299,3 +299,41 @@ test('needs_hours with client_signed false never says Needs sign-off and shows w
   await expect(cardD).not.toContainText('Waiting on');
   await expect(cardD).not.toContainText('Needs sign-off');
 });
+
+for (const joined of [true, false]) {
+  test('did not work on a ' + (joined ? 'joined' : 'booked only') + ' group needs confirmation and sends no hours or invoice', async ({ appPage: page }) => {
+    const posts = [];
+    let declared = false;
+    await page.route('**/functions/v1/ops-api?**', async route => {
+      const req = route.request(), action = new URL(req.url()).searchParams.get('action');
+      if (action === 'my_group_work_orders') {
+        const discovery = declared
+          ? { state: 'setup_required', reason: 'did_not_work', message: 'No group hours or share for you.' }
+          : { state: joined ? 'member' : 'join' };
+        return route.fulfill({ json: { enabled: true, group_job_ids: [groupJob], groups: [{
+          ...base, discovery, pot_total: null, my_share: null, needs_hours: true,
+          awaiting: declared ? 'awaiting_office' : joined ? 'needs_hours' : 'needs_join',
+          crew_hours: joined && !declared ? [{ name: 'Me', me: true, hours: 0 }] : [],
+        }] } });
+      }
+      if (['group_did_not_work', 'submit_group_work_order_hours', 'join_group_work_order', 'generate_trade_invoice'].includes(action)) {
+        posts.push({ action, body: req.postDataJSON() });
+        declared = true;
+        return route.fulfill({ json: { ok: true, group_id: groupId } });
+      }
+      return route.fallback();
+    });
+    await open(page);
+    const card = page.locator('[data-invoice-group]');
+    const button = card.getByRole('button', { name: 'Did not do this job' });
+    page.once('dialog', d => d.dismiss());
+    await button.click();
+    expect(posts).toEqual([]);
+    page.once('dialog', d => d.accept());
+    await button.click();
+    await expect(card.locator('[data-group-pill]')).toHaveText('Did not work');
+    await expect(card).toContainText('No group hours or share');
+    await expect(card.locator('[data-group-hours-save],[data-invoice-group-join],[data-group-did-not-work]')).toHaveCount(0);
+    expect(posts).toEqual([{ action: 'group_did_not_work', body: { group_id: groupId, confirmed: true } }]);
+  });
+}

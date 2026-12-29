@@ -534,3 +534,41 @@ test('office approves the crew’s hours for them with a reason, and a refusal i
     {action:'office_approve_group_hours',body:{group_id:'group-office',reason:'Ryan confirmed his hours by phone'}},
   ]);
 });
+
+test('job detail offers did not work only before hours, keeps errors visible and refreshes after confirmation', async ({ page }) => {
+  await page.goto('/trade.html');
+  await page.evaluate(() => {
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;top:0;left:0;z-index:100000;background:white';
+    document.body.appendChild(host);
+    window.__posts = [];
+    window.__group = { enabled: true, group_id: 'g', awaiting: 'awaiting_others', needs_hours: false };
+    GroupWorkOrderTrade.use(async (action, params, body) => {
+      if (action === 'group_work_order_my_share') return window.__group;
+      window.__posts.push({ action, body });
+      if (window.__posts.length === 1) throw new Error('You already have hours on this job.');
+      window.__group = { group_id: 'g', discovery: { state: 'setup_required', reason: 'did_not_work', message: 'You marked this job as not worked.' } };
+      return { ok: true, group_id: 'g' };
+    });
+    GroupWorkOrderTrade.arm({ group_work_order_enabled: true });
+    host.innerHTML = GroupWorkOrderTrade.slotHtml('j');
+  });
+  const card = page.locator('[data-group-wo-slot="j"]');
+  const button = card.getByRole('button', { name: 'Did not do this job' });
+  await expect(card.locator('[data-group-wo-action="save-hours"]')).toBeVisible();
+  await expect(button).toHaveCount(0);
+  await page.evaluate(() => {
+    window.__group.awaiting = 'needs_hours';
+    window.__group.needs_hours = true;
+    return GroupWorkOrderTrade.paint('j');
+  });
+  page.once('dialog', d => d.accept());
+  await button.click();
+  await expect(card).toContainText('You already have hours');
+  page.once('dialog', d => d.accept());
+  await button.click();
+  await expect(card).toContainText('You marked this job as not worked.');
+  await expect(card.locator('button')).toHaveCount(0);
+  const post = { action: 'group_did_not_work', body: { group_id: 'g', confirmed: true } };
+  expect(await page.evaluate(() => window.__posts)).toEqual([post, post]);
+});

@@ -179,6 +179,19 @@
         .finally(function () { el._groupBusy = false; btn.disabled = false; });
       return;
     }
+    if (action === 'did-not-work') {
+      var current = el._groupShare;
+      if (el._groupBusy || !core.confirmDidNotWork(current)) return;
+      el._groupBusy = true; btn.disabled = true;
+      call('group_did_not_work', null, { group_id: current.group_id, confirmed: true }).then(function (res) {
+        if (!res || res.ok !== true || res.group_id !== current.group_id) throw new Error('Reopen this job to check whether your answer was saved.');
+        if (window.GroupWorkOrderInvoice) window.GroupWorkOrderInvoice.load(true);
+        return paint(jobId);
+      }).catch(function (e) {
+        if (slot(jobId) === el) showMsg(el, e.message || 'Reopen this job to check whether your answer was saved.');
+      }).finally(function () { el._groupBusy = false; btn.disabled = false; });
+      return;
+    }
     if (action === 'join') {
       if (el._groupBusy || !el._groupShare || core.tradeMode(el._groupShare) !== 'join') return;
       el._groupBusy = true; btn.disabled = true;

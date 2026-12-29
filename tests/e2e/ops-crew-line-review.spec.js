@@ -34,7 +34,7 @@ async function openOverview(page, data, answers, role) {
     window.__answers = answers;
     _opsUserEmail = 'shaun@secureworkswa.com.au';
     if (role) {
-      window.SECUREWORKS_CLOUD = { auth: { getRole: function () { return role; }, isLoggedIn: function () { return true; } } };
+      window.SECUREWORKS_CLOUD = { auth: { getUser: function () { return { id: "viewer" }; }, getRole: function () { return role; }, isLoggedIn: function () { return true; } } };
     }
     window.opsFetch = async function (action, params) {
       window.__calls.push({ method: 'GET', action, params });
@@ -141,6 +141,58 @@ test('approving a group share that waits on its crew says held, not a Xero failu
   await block.getByRole('button', { name: 'Approve' }).click();
   await expect(page.locator('#jdOverview')).toContainText('Approved. Held for the whole crew: Waiting on Ryan to invoice.');
   await expect(page.locator('#jdOverview')).not.toContainText('unconfirmed');
+});
+
+test('one job, separate shares: only the other unpaid crew share can be reviewed', async ({ page }) => {
+  await page.goto('/ops.html');
+  const data = job();
+  const share = { trade_name: 'Same name', line_type: 'group share', office_review_status: 'awaiting' };
+  // A partial work-order row must not hide the payee returned by the invoice list.
+  data.job_work_order.lines = [{ ...share, trade_invoice_line_id: 'own', trade_invoices: { status: 'pending_acknowledgment' } }];
+  await openOverview(page, data, {
+    job_work_order: data.job_work_order,
+    list_trade_invoice_lines: {
+      lines: [
+        { ...share, id: 'own', trade_invoices: { user_id: 'viewer', status: 'pending_acknowledgment' } },
+        { ...share, id: 'other', trade_invoices: { user_id: 'crew', status: 'pending_acknowledgment' } },
+        { ...share, id: 'done', office_review_status: 'approved', trade_invoices: [{ user_id: 'viewer', status: 'approved' }] },
+        { ...share, id: 'sent', office_review_status: 'approved', trade_invoices: { user_id: 'crew', status: 'pushed_to_xero' } },
+      ],
+    },
+    review_crew_invoice_line: { line_id: 'other', office_review_status: 'approved', ready_for_xero_push: false },
+  }, 'ops_manager');
+
+  const line = id => page.locator(`[data-office-line-review="${id}"]`);
+  await expect(line('own')).toContainText('Ask another office reviewer');
+  await expect(line('done')).toContainText('Approved for the bill');
+  await expect(line('done')).not.toContainText('Ask another');
+  await expect(line('sent')).toContainText('Sent to Xero');
+  for (const id of ['own', 'done', 'sent']) await expect(line(id).locator('button, input')).toHaveCount(0);
+  await expect(line('other').locator('button')).toHaveText(['Approve', 'Query', 'Reject']);
+  await line('other').getByRole('button', { name: 'Approve' }).click();
+  await expect(line('other')).toContainText('Approved for the bill');
+  await expect(line('own')).toContainText('Awaiting office review');
+  expect(await page.evaluate(() => window.__calls.filter(c => c.method === 'POST'))).toEqual([
+    { method: 'POST', action: 'review_crew_invoice_line', body: { line_id: 'other', decision: 'approve' } },
+  ]);
+});
+
+test('a server self-review refusal on an incomplete read only locks the refused line', async ({ page }) => {
+  await page.goto('/ops.html');
+  const data = job();
+  await openOverview(page, data, {
+    job_work_order: data.job_work_order,
+    list_trade_invoice_lines: {
+      lines: ['first', 'second'].map(id => ({ id, trade_name: 'Crew', line_type: 'labour', office_review_status: 'awaiting' })),
+    },
+    review_crew_invoice_line: { reject: { message: 'Refused', code: 'self_approval_forbidden', status: 403 } },
+  }, 'ops_manager');
+  const first = page.locator('[data-office-line-review="first"]');
+  await first.getByRole('button', { name: 'Approve' }).click();
+  await expect(first).toContainText('Ask another office reviewer');
+  await expect(first.locator('button, input')).toHaveCount(0);
+  await expect(page.locator('[data-office-line-review="second"] button')).toHaveText(['Approve', 'Query', 'Reject']);
+  expect(await page.evaluate(() => window.__calls.filter(c => c.method === 'POST').length)).toBe(1);
 });
 
 test('an unknown review action removes the controls', async ({ page }) => {

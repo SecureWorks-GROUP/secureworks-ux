@@ -1245,6 +1245,20 @@
       font-size: 11px;
       font-family: var(--sw-font-num);
     }
+    /* Stage money under a stage header: total, received, to invoice (search "stage-money" in the script). */
+    .kanban-col-money {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1px 10px;
+      padding: 6px 14px 2px;
+      font-size: 10.5px;
+      line-height: 1.4;
+      color: var(--sw-text-sec);
+      font-family: var(--sw-font-num);
+    }
+    .kanban-col-money span { white-space: nowrap; }
+    .kanban-col-money .km-note { font-style: italic; }
+    .kanban-col-money.km-sales { padding: 0 0 4px; font-size: 10px; }
     .kanban-col[data-status="accepted"] .kanban-col-header { border-bottom-color: var(--sw-blue); }
     .kanban-col[data-status="approvals"] .kanban-col-header { border-bottom-color: #1ABC9C; }
     .kanban-col[data-status="deposit"] .kanban-col-header { border-bottom-color: #F39C12; }
@@ -13454,6 +13468,9 @@ async function loadJobs(opts) {
       var params = {};
       if (_jobFilter) params.type = _jobFilter;
       if (_jobSearch) params.search = _jobSearch;
+      // Stage money under each stage header (see <stage-money>). The Repairs
+      // board is not asked: a repair card's money is the quote builder's.
+      if (_pipelineTab !== 'repairs') params.stage_money = '1';
       data = await opsFetch('pipeline', params);
     }
     _pipelineData = data;
@@ -13665,6 +13682,7 @@ function __renderSalesDrawer(columns, salesStages) {
     var jobs = columns[status] || [];
     html += '<div style="padding:6px 8px;">';
     html += '<div style="font-size:10px;font-weight:600;color:var(--sw-text-sec,#8fa4b2);margin-bottom:4px;">' + statusLabelOrGap(status) + ' <span style="opacity:0.7;">' + jobs.length + '</span></div>';
+    html += stageMoneyHtml(status, { sales: true });
     jobs.forEach(function(j) { html += renderKanbanCard(j, status); });
     html += '</div>';
   });
@@ -13740,6 +13758,70 @@ function __extractGapJobs(columns) {
   return gap;
 }
 
+// <stage-money>
+// Stage money (Shaun, 30 Dec 2026): under each stage header on the Fencing,
+// Patio, Decking and all-jobs boards, in small grey text, the stage's total,
+// the money received and what is left to invoice. All three include GST.
+//
+// Every figure is the back end's: `pipeline&stage_money=1` answers a
+// `stage_money` block (secureworks-backend docs/pipeline-stage-money-v1.md) and
+// this page adds nothing up. The rules it must keep:
+//   - No block (an older back end, or a board that does not ask) draws nothing.
+//   - A stage with no jobs draws nothing.
+//   - `status: 'failed'` means the invoices were not read: say so, never $0.
+//   - Jobs with no price are named ("2 not priced"), never counted as $0.
+//   - `complete: false` means the board read was cut short: say so.
+//   - A Sales stage (a quote not won yet) shows its total only.
+var StageMoneyCore = (function () {
+  // Whole dollars: a stage total reads better without cents.
+  function dollars(n) {
+    return '$' + Math.round(Number(n)).toLocaleString('en-AU');
+  }
+  function isMoney(v) {
+    return typeof v === 'number' && isFinite(v);
+  }
+  // The parts of one stage's line, in reading order, or null when nothing is drawn.
+  // Each part is { key, text }.
+  function parts(block, status, opts) {
+    opts = opts || {};
+    var col = block && block.columns ? block.columns[status] : null;
+    if (!col || !(col.jobs > 0)) return null;
+    var out = [];
+    var priced = Number(col.priced_jobs) || 0;
+    if (priced > 0 && isMoney(col.value_inc)) out.push({ key: 'total', text: dollars(col.value_inc) + ' total' });
+    else out.push({ key: 'total', text: 'No price on file' });
+    if (!opts.sales) {
+      if (block.status === 'ok' && isMoney(col.paid_inc) && isMoney(col.left_to_invoice_inc)) {
+        out.push({ key: 'paid', text: dollars(col.paid_inc) + ' received' });
+        if (priced > 0) out.push({ key: 'left', text: dollars(col.left_to_invoice_inc) + ' to invoice' });
+      } else {
+        out.push({ key: 'note', text: 'payments not read' });
+      }
+    }
+    var unpriced = col.jobs - priced;
+    if (priced > 0 && unpriced > 0) out.push({ key: 'note', text: unpriced + ' not priced' });
+    if (block.complete === false) out.push({ key: 'note', text: 'may be short' });
+    return out;
+  }
+  return { parts: parts, dollars: dollars };
+})();
+
+var STAGE_MONEY_TITLE = 'All including GST. Total: quoted price of the jobs in this stage. '
+  + 'Received: paid against their invoices in Xero. To invoice: quoted price not yet invoiced.';
+
+// The line under a stage header, from the board read on screen. '' draws nothing.
+function stageMoneyHtml(status, opts) {
+  var block = (typeof _pipelineData !== 'undefined' && _pipelineData) ? _pipelineData.stage_money : null;
+  var list = StageMoneyCore.parts(block, status, opts);
+  if (!list) return '';
+  var html = '<div class="kanban-col-money' + (opts && opts.sales ? ' km-sales' : '') + '" data-stage-money="' + escapeHtml(status) + '" title="' + escapeHtml(STAGE_MONEY_TITLE) + '">';
+  list.forEach(function (p) {
+    html += '<span class="km-' + p.key + '">' + escapeHtml(p.text) + '</span>';
+  });
+  return html + '</div>';
+}
+// </stage-money>
+
 function renderJobs(data) {
   var container = document.getElementById('jobsBody');
   if (container) {
@@ -13782,6 +13864,7 @@ function renderFencingKanban(container, columns) {
     var jobs = columns[status] || [];
     html += '<div class="kanban-col" data-status="' + status + '" ondragover="kanbanDragOver(event)" ondragleave="kanbanDragLeave(event)" ondrop="kanbanDrop(event)">';
     html += '<div class="kanban-col-header">' + statusLabelOrGap(status) + '<span class="count">' + jobs.length + '</span></div>';
+    html += stageMoneyHtml(status);
     html += '<div class="kanban-body">';
 
     if (jobs.length === 0) {
@@ -13835,11 +13918,13 @@ function renderPatioKanban(container, columns) {
       var inProgress = jobs.filter(function(j) { return j.council_status && j.council_status !== 'complete' && j.council_count > 0; }).length;
       var blocked = jobs.filter(function(j) { return j.council_status === 'blocked'; }).length;
       html += '<div class="kanban-col-header">' + statusLabelOrGap(status) + '<span class="count">' + jobs.length + '</span></div>';
+      html += stageMoneyHtml(status);
       if (jobs.length > 0) {
         html += '<div style="font-size:11px;color:var(--sw-text-sec);padding:0 10px 6px;text-align:center;">' + inProgress + ' in progress' + (blocked > 0 ? ' &bull; <span style="color:#E74C3C;">' + blocked + ' blocked</span>' : '') + '</div>';
       }
     } else {
       html += '<div class="kanban-col-header">' + statusLabelOrGap(status) + '<span class="count">' + jobs.length + '</span></div>';
+      html += stageMoneyHtml(status);
     }
 
     html += '<div class="kanban-body">';
@@ -14049,6 +14134,7 @@ function renderKanban(container, columns) {
     var jobs = columns[status] || [];
     html += '<div class="kanban-col" data-status="' + status + '" ondragover="kanbanDragOver(event)" ondragleave="kanbanDragLeave(event)" ondrop="kanbanDrop(event)">';
     html += '<div class="kanban-col-header">' + statusLabelOrGap(status) + '<span class="count">' + jobs.length + '</span></div>';
+    html += stageMoneyHtml(status);
     html += '<div class="kanban-body">';
 
     if (jobs.length === 0) {

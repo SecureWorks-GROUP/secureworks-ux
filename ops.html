@@ -1247,16 +1247,17 @@
     }
     /* Stage money in a stage header, above its coloured line: total, received, to invoice
        (search "stage-money" in the script). The header becomes a two-row grid: name and
-       count on the first row, the money line across the second. */
+       count on the first row, the money across the second. The money is ALWAYS two rows of
+       fixed height (Shaun, 30 Dec 2026), so every stage's coloured line sits at the same
+       height; a row that is too long is cut with dots, never wrapped (its full text is in
+       the hover line). */
     .kanban-col-header.has-money {
       display: grid;
       grid-template-columns: 1fr auto;
     }
     .kanban-col-money {
       grid-column: 1 / -1;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 1px 10px;
+      min-width: 0;
       padding: 6px 0 0;
       font-size: 10.5px;
       font-weight: 400;
@@ -1266,9 +1267,18 @@
       color: var(--sw-text-sec);
       font-family: var(--sw-font-num);
     }
+    .kanban-col-money .km-row {
+      display: flex;
+      gap: 10px;
+      height: 1.4em;
+      overflow: hidden;
+    }
     .kanban-col-money span { white-space: nowrap; }
+    .kanban-col-money .km-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .kanban-col-money .km-row span:first-child { flex-shrink: 0; }
     .kanban-col-money .km-note { font-style: italic; }
-    .kanban-col-money.km-sales { padding: 0 0 4px; font-size: 10px; }
+    /* The Sales drawer has no coloured line to keep level: one wrapping line, as before. */
+    .kanban-col-money.km-sales { display: flex; flex-wrap: wrap; gap: 1px 10px; padding: 0 0 4px; font-size: 10px; }
     .kanban-col[data-status="accepted"] .kanban-col-header { border-bottom-color: var(--sw-blue); }
     .kanban-col[data-status="approvals"] .kanban-col-header { border-bottom-color: #1ABC9C; }
     .kanban-col[data-status="deposit"] .kanban-col-header { border-bottom-color: #F39C12; }
@@ -13777,7 +13787,11 @@ function __extractGapJobs(columns) {
 // `stage_money` block (secureworks-backend docs/pipeline-stage-money-v1.md) and
 // this page adds nothing up. The rules it must keep:
 //   - No block (an older back end, or a board that does not ask) draws nothing.
-//   - A stage with no jobs draws nothing.
+//   - A stage with no jobs shows $0 figures (Shaun, 30 Dec 2026), so every stage
+//     header is the same height and the coloured lines sit level. Zero jobs is a
+//     true $0. In the Sales drawer an empty stage still draws nothing.
+//   - In a stage header the money is always two rows: total and received, then
+//     to invoice and any note.
 //   - `status: 'failed'` means the invoices were not read: say so, never $0.
 //   - Jobs with no price are named ("2 not priced"), never counted as $0.
 //   - `complete: false` means the board read was cut short: say so.
@@ -13794,9 +13808,22 @@ var StageMoneyCore = (function () {
   // Each part is { key, text }.
   function parts(block, status, opts) {
     opts = opts || {};
-    var col = block && block.columns ? block.columns[status] : null;
-    if (!col || !(col.jobs > 0)) return null;
+    if (!block || !block.columns) return null;
+    var col = block.columns[status];
     var out = [];
+    if (!col || !(col.jobs > 0)) {
+      // No jobs in the stage: nothing to add up, so the figures are a true $0.
+      if (opts.sales) return null;
+      out.push({ key: 'total', text: dollars(0) + ' total' });
+      if (block.status === 'ok') {
+        out.push({ key: 'paid', text: dollars(0) + ' received' });
+        out.push({ key: 'left', text: dollars(0) + ' to invoice' });
+      } else {
+        out.push({ key: 'note', text: 'payments not read' });
+      }
+      if (block.complete === false) out.push({ key: 'note', text: 'may be short' });
+      return out;
+    }
     var priced = Number(col.priced_jobs) || 0;
     if (priced > 0 && isMoney(col.value_inc)) out.push({ key: 'total', text: dollars(col.value_inc) + ' total' });
     else out.push({ key: 'total', text: 'No price on file' });
@@ -13813,31 +13840,63 @@ var StageMoneyCore = (function () {
     if (block.complete === false) out.push({ key: 'note', text: 'may be short' });
     return out;
   }
-  return { parts: parts, dollars: dollars };
+  // The same parts as the two rows of a stage header: total and received (or
+  // "payments not read") on the first, to invoice and any note on the second.
+  // Always two rows, the second may be empty. null when nothing is drawn.
+  function rows(block, status) {
+    var list = parts(block, status);
+    return list ? [list.slice(0, 2), list.slice(2)] : null;
+  }
+  return { parts: parts, rows: rows, dollars: dollars };
 })();
 
 var STAGE_MONEY_TITLE = 'All including GST. Total: quoted price of the jobs in this stage. '
   + 'Received: paid against their invoices in Xero. To invoice: quoted price not yet invoiced.';
 
-// The money line of a stage header, from the board read on screen. '' draws nothing.
+function stageMoneyBlock() {
+  return (typeof _pipelineData !== 'undefined' && _pipelineData) ? _pipelineData.stage_money : null;
+}
+function stageMoneySpans(list) {
+  return list.map(function (p) {
+    return '<span class="km-' + p.key + '">' + escapeHtml(p.text) + '</span>';
+  }).join('');
+}
+
+// The money of one stage, from the board read on screen. '' draws nothing.
+// In a stage header it is two fixed rows; in the Sales drawer (opts.sales) one line.
 function stageMoneyHtml(status, opts) {
-  var block = (typeof _pipelineData !== 'undefined' && _pipelineData) ? _pipelineData.stage_money : null;
-  var list = StageMoneyCore.parts(block, status, opts);
+  var sales = !!(opts && opts.sales);
+  var list = StageMoneyCore.parts(stageMoneyBlock(), status, opts);
   if (!list) return '';
-  var html = '<div class="kanban-col-money' + (opts && opts.sales ? ' km-sales' : '') + '" data-stage-money="' + escapeHtml(status) + '" title="' + escapeHtml(STAGE_MONEY_TITLE) + '">';
-  list.forEach(function (p) {
-    html += '<span class="km-' + p.key + '">' + escapeHtml(p.text) + '</span>';
+  // The hover line starts with the figures in full, in case a long row was cut.
+  var title = list.map(function (p) { return p.text; }).join(', ') + '. ' + STAGE_MONEY_TITLE;
+  var html = '<div class="kanban-col-money' + (sales ? ' km-sales' : '') + '" data-stage-money="' + escapeHtml(status) + '" title="' + escapeHtml(title) + '">';
+  if (sales) return html + stageMoneySpans(list) + '</div>';
+  StageMoneyCore.rows(stageMoneyBlock(), status).forEach(function (row) {
+    html += '<div class="km-row">' + stageMoneySpans(row) + '</div>';
   });
   return html + '</div>';
 }
 
-// One stage header: name, job count and, when there is one, the money line.
-// The money line is inside the header so it sits ABOVE the header's coloured
-// line (Shaun, 30 Dec 2026), not under it with the job cards.
+// One stage header: name, job count and, when the board carries stage money, the
+// two money rows. The money is inside the header so it sits ABOVE the header's
+// coloured line (Shaun, 30 Dec 2026), not under it with the job cards.
 function stageHeaderHtml(status, count) {
   var money = stageMoneyHtml(status);
   return '<div class="kanban-col-header' + (money ? ' has-money' : '') + '">' + statusLabelOrGap(status)
     + '<span class="count">' + count + '</span>' + money + '</div>';
+}
+
+// The header of the Status Mapping Gap column. Its jobs sit in no stage, so it has
+// no figures; when the other headers carry money it keeps two blank rows so its
+// line sits level with theirs.
+function stageGapHeaderHtml(count) {
+  var block = stageMoneyBlock();
+  var blank = (block && block.columns)
+    ? '<div class="kanban-col-money" aria-hidden="true"><div class="km-row"></div><div class="km-row"></div></div>'
+    : '';
+  return '<div class="kanban-col-header' + (blank ? ' has-money' : '') + '" style="color:' + STATUS_MAPPING_GAP_COLOR + ';">'
+    + STATUS_MAPPING_GAP_LABEL + '<span class="count">' + count + '</span>' + blank + '</div>';
 }
 // </stage-money>
 
@@ -13900,7 +13959,7 @@ function renderFencingKanban(container, columns) {
   // that is not in the canonical STATUS_MAP — they MUST stay visible.
   var gapJobs = __extractGapJobs(columns);
   html += '<div class="kanban-col" data-status="' + STATUS_MAPPING_GAP_KEY + '" style="border-left:3px solid ' + STATUS_MAPPING_GAP_COLOR + ';">';
-  html += '<div class="kanban-col-header" style="color:' + STATUS_MAPPING_GAP_COLOR + ';">' + STATUS_MAPPING_GAP_LABEL + '<span class="count">' + gapJobs.length + '</span></div>';
+  html += stageGapHeaderHtml(gapJobs.length);
   html += '<div class="kanban-body">';
   if (gapJobs.length === 0) {
     html += '<div style="text-align:center; padding:20px; color:var(--sw-text-sec); font-size:12px;">All statuses mapped ✓</div>';
@@ -13957,7 +14016,7 @@ function renderPatioKanban(container, columns) {
   // Cap 1A Pipeline Visibility Guard: Status Mapping Gap diagnostic column.
   var __gapJobsP = __extractGapJobs(columns);
   html += '<div class="kanban-col" data-status="' + STATUS_MAPPING_GAP_KEY + '" style="border-left:3px solid ' + STATUS_MAPPING_GAP_COLOR + ';">';
-  html += '<div class="kanban-col-header" style="color:' + STATUS_MAPPING_GAP_COLOR + ';">' + STATUS_MAPPING_GAP_LABEL + '<span class="count">' + __gapJobsP.length + '</span></div>';
+  html += stageGapHeaderHtml(__gapJobsP.length);
   html += '<div class="kanban-body">';
   if (__gapJobsP.length === 0) {
     html += '<div style="text-align:center; padding:20px; color:var(--sw-text-sec); font-size:12px;">All statuses mapped ✓</div>';
@@ -14192,7 +14251,7 @@ function renderKanban(container, columns) {
   // Cap 1A Pipeline Visibility Guard: Status Mapping Gap diagnostic column.
   var __gapJobsG = __extractGapJobs(columns);
   html += '<div class="kanban-col" data-status="' + STATUS_MAPPING_GAP_KEY + '" style="border-left:3px solid ' + STATUS_MAPPING_GAP_COLOR + ';">';
-  html += '<div class="kanban-col-header" style="color:' + STATUS_MAPPING_GAP_COLOR + ';">' + STATUS_MAPPING_GAP_LABEL + '<span class="count">' + __gapJobsG.length + '</span></div>';
+  html += stageGapHeaderHtml(__gapJobsG.length);
   html += '<div class="kanban-body">';
   if (__gapJobsG.length === 0) {
     html += '<div style="text-align:center; padding:20px; color:var(--sw-text-sec); font-size:12px;">All statuses mapped ✓</div>';

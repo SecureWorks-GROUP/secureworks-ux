@@ -91,10 +91,24 @@ test('each stage shows its total, received and to invoice, straight from the bac
   // Shaun's example.
   expect(await parts(page, 'awaiting_supplier')).toEqual(['$8,700 total', '$2,500 received', '$4,950 to invoice']);
 
-  // It sits right under the stage header, inside that stage's column.
+  // It sits inside the stage header, so it is above the header's coloured line
+  // and the job cards start under that line.
   const column = page.locator('.kanban-col[data-status="awaiting_supplier"]');
-  await expect(column.locator('.kanban-col-header + .kanban-col-money')).toHaveCount(1);
+  await expect(column.locator('.kanban-col-header.has-money > .kanban-col-money')).toHaveCount(1);
   await expect(column.locator('.kanban-col-header .count')).toHaveText('3');
+  const place = await column.evaluate((el) => {
+    const header = el.querySelector('.kanban-col-header').getBoundingClientRect();
+    const line = el.querySelector('.kanban-col-money').getBoundingClientRect();
+    const count = el.querySelector('.kanban-col-header .count').getBoundingClientRect();
+    const firstCard = el.querySelector('.kanban-card').getBoundingClientRect();
+    return {
+      moneyAboveColouredLine: line.bottom <= header.bottom,
+      moneyUnderNameAndCount: line.top >= count.bottom,
+      cardsUnderColouredLine: firstCard.top >= header.bottom,
+      borderWidth: parseFloat(getComputedStyle(el.querySelector('.kanban-col-header')).borderBottomWidth),
+    };
+  });
+  expect(place).toEqual({ moneyAboveColouredLine: true, moneyUnderNameAndCount: true, cardsUnderColouredLine: true, borderWidth: 2 });
 
   // Small grey text, with a hover line saying what the three figures are.
   const look = await money(page, 'awaiting_supplier').evaluate((el) => {
@@ -104,9 +118,10 @@ test('each stage shows its total, received and to invoice, straight from the bac
   expect(look.size).toBeLessThan(12);
   expect(look.title).toContain('including GST');
 
-  // A stage with no jobs draws no line at all.
+  // A stage with no jobs draws no money line, and its header is the plain one.
   await expect(page.locator('.kanban-col[data-status="scheduled"]')).toHaveCount(1);
   await expect(money(page, 'scheduled')).toHaveCount(0);
+  await expect(page.locator('.kanban-col[data-status="scheduled"] .kanban-col-header.has-money')).toHaveCount(0);
 });
 
 test('jobs with no price are named, never counted as $0', async ({ page }) => {
@@ -170,7 +185,7 @@ test('the Patio board shows it too, above the council line in Approvals', async 
   expect(asked[asked.length - 1]).toMatchObject({ type: 'patio', stage_money: '1' });
   expect(await parts(page, 'approvals')).toEqual(['$162,543 total', '$19,812 received', '$142,731 to invoice']);
   const column = page.locator('.kanban-col[data-status="approvals"]');
-  await expect(column.locator('.kanban-col-header + .kanban-col-money')).toHaveCount(1);
+  await expect(column.locator('.kanban-col-header > .kanban-col-money')).toHaveCount(1);
   await expect(column).toContainText('1 in progress');
 });
 
